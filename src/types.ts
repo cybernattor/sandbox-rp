@@ -10,6 +10,17 @@ export type VehicleCategory =
   | 'bus'
   | 'taxi';
 
+/**
+ * Звуки машины. Записи пока есть только у грузовика (дизель, пневмогудок),
+ * остальное синтезируется. Новые классы моторов добавляются сюда (ROADMAP, «Звук»).
+ */
+export interface VehicleSoundProfile {
+  engine: 'diesel_truck' | 'car';
+  horn: 'air' | 'car';
+  /** Шипение пневмотормоза при остановке и отпускании тормоза. */
+  airBrake: boolean;
+}
+
 export interface VehicleConfig {
   id: VehicleCategory;
   name: string;
@@ -33,6 +44,7 @@ export interface VehicleConfig {
   driftFriction: number;
   durability: number;
   defaultColor: string;
+  sound: VehicleSoundProfile;
   hasSiren?: boolean;
   cargoCapacity?: number;
   description: string;

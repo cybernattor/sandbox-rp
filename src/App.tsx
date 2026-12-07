@@ -20,7 +20,7 @@ import { MissionManager } from './game/missions';
 import type { PixiGameRenderer } from './game/pixiRenderer';
 import { MultiplayerClient } from './network/multiplayerClient';
 import { sound } from './audio/soundEngine';
-import { createAirBrakeState, distanceVolume, stepAirBrake } from './audio/soundMath';
+import { createAirBrakeState, distanceVolume, eventAudibility, stepAirBrake } from './audio/soundMath';
 import { HUD } from './components/HUD';
 import { MainMenu } from './components/MainMenu';
 import { stepZoom, wheelZoomStep } from './game/cameraZoom';
@@ -55,6 +55,10 @@ const REMOTE_HORN_MAX_DIST = 900;
 const REMOTE_HORN_BASE_VOLUME = 0.28;
 const REMOTE_SIREN_MAX_DIST = 1400;
 const REMOTE_SIREN_BASE_VOLUME = 0.18;
+
+/** Звуковой профиль по типу машины; неизвестный тип (чужой клиент) звучит легковушкой. */
+const soundProfileOf = (type: string | undefined) =>
+  (VEHICLE_CONFIGS[type as VehicleCategory] ?? VEHICLE_CONFIGS.sedan).sound;
 
 // How long a chat/join/leave toast stays on screen before it auto-dismisses.
 const FEED_EVENT_TTL_MS = 6000;
@@ -173,6 +177,17 @@ export default function App() {
   const isTouchDevice = useIsTouchDevice();
   const askToRotate = useAskToRotate(isTouchDevice);
   const inVehicleStateRef = useRef<boolean>(true);
+
+  // События звука из физики: громкость по расстоянию от игрока (или от
+  // пешехода, если игрок вышел), чтобы удар NPC вдалеке не звучал как свой.
+  useEffect(() => {
+    const physics = physicsRef.current;
+    physics.onSound = (event) => {
+      const listener = inVehicleStateRef.current ? playerVehicleRef.current : playerCharRef.current;
+      sound.playEvent(event, eventAudibility(Math.hypot(event.x - listener.x, event.y - listener.y)));
+    };
+    return () => { physics.onSound = null; };
+  }, [physicsRef]);
 
   // Start screen: the game keeps simulating behind it (nice moving-city
   // backdrop, and it means nothing needs restructuring to pause/resume), but
@@ -569,7 +584,7 @@ export default function App() {
         }
       } else if (e.code === 'KeyH') {
         playerVehicleRef.current.isHonking = true;
-        sound.startHorn(playerVehicleRef.current.type.startsWith('kamaz'));
+        sound.startHorn(soundProfileOf(playerVehicleRef.current.type).horn);
       } else if (e.code === 'Minus') {
         setZoom((prev) => stepZoom(prev, -1));
       } else if (e.code === 'Equal') {
@@ -858,10 +873,11 @@ export default function App() {
 
         // Synchronize engine sound pitch
         const isThrottle = pedals.throttle;
-        const isKamaz = v.type.startsWith('kamaz');
+        const soundProfile = soundProfileOf(v.type);
         const isBraking = pedals.brake;
-        if (stepAirBrake(airBrakeRef.current, isBraking, v.speed, delta) && isKamaz) sound.playAirBrake();
-        sound.updateEngine(Math.round(v.speed * 3.6), isThrottle, isKamaz);
+        if (stepAirBrake(airBrakeRef.current, isBraking, v.speed, delta) && soundProfile.airBrake) sound.playAirBrake();
+        sound.updateEngine(Math.round(v.speed * 3.6), isThrottle, soundProfile.engine);
+        sound.updateSkid(physicsRef.current.playerSkid > 0, physicsRef.current.playerSkid);
       } else {
         physicsRef.current.updatePlayerCharacter(
           char,
@@ -882,6 +898,8 @@ export default function App() {
         char.x = walkerBody.x;
         char.y = walkerBody.y;
         stepAirBrake(airBrakeRef.current, false, 0, delta);
+        // Вышел из машины на заносе: раньше визг шин так и продолжал звучать.
+        sound.updateSkid(false);
         sound.stopEngine();
       }
 
@@ -1061,10 +1079,8 @@ export default function App() {
       const listenerY = isCar ? v.y : char.y;
       interpolatedRemotePlayers.forEach((p) => {
         const dist = Math.hypot(p.x - listenerX, p.y - listenerY);
-        const isKamaz = p.vehicleType?.startsWith('kamaz') ?? false;
-
         const hornVolume = distanceVolume(dist, REMOTE_HORN_MAX_DIST, REMOTE_HORN_BASE_VOLUME);
-        sound.updateRemoteHorn(p.id, p.isHonking && p.inVehicle, isKamaz, hornVolume);
+        sound.updateRemoteHorn(p.id, p.isHonking && p.inVehicle, soundProfileOf(p.vehicleType).horn, hornVolume);
 
         const sirenVolume = distanceVolume(dist, REMOTE_SIREN_MAX_DIST, REMOTE_SIREN_BASE_VOLUME);
         sound.updateRemoteSiren(p.id, p.isSiren && p.inVehicle, sirenVolume);
@@ -1220,7 +1236,7 @@ export default function App() {
       keysRef.current[code] = active;
       if (action === 'horn') {
         playerVehicleRef.current.isHonking = active;
-        if (active) sound.startHorn(playerVehicleRef.current.type.startsWith('kamaz'));
+        if (active) sound.startHorn(soundProfileOf(playerVehicleRef.current.type).horn);
         else sound.stopHorn();
       }
     }

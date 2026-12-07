@@ -84,3 +84,18 @@ export function makeSeamlessLoop(data: Float32Array, start: number, end: number,
   }
   return out;
 }
+
+/** Ближе этого расстояния (единицы мира) событие звучит в полную силу. */
+export const EVENT_FULL_DISTANCE = 250;
+/** Дальше этого расстояния событие не слышно: экран при обычном масштабе уже. */
+export const EVENT_MAX_DISTANCE = 1100;
+
+/**
+ * Громкость события симуляции (удар, поломка) у слушателя: 1 рядом, дальше
+ * квадратичное затухание до нуля. Раньше удар NPC о стену на другом конце
+ * карты звучал так же громко, как свой.
+ */
+export function eventAudibility(dist: number): number {
+  if (dist <= EVENT_FULL_DISTANCE) return 1;
+  return distanceVolume(dist - EVENT_FULL_DISTANCE, EVENT_MAX_DISTANCE - EVENT_FULL_DISTANCE, 1);
+}

@@ -1,6 +1,11 @@
 // Звук игры на Web Audio API: записи из public/audio (см. SOURCES.md) и синтез
 // там, где записи нет или она ещё не загрузилась. Чистая логика — в soundMath.ts.
 import { VoiceLimiter, makeSeamlessLoop } from './soundMath';
+import type { SoundEvent } from './soundEvents';
+import type { VehicleSoundProfile } from '../types';
+
+type EngineSound = VehicleSoundProfile['engine'];
+type HornSound = VehicleSoundProfile['horn'];
 
 /** Плавное затухание перед остановкой разового звука: обрыв посреди волны щёлкает. */
 const STOP_FADE = 0.03;
@@ -193,7 +198,8 @@ class SoundEngine {
   }
 
   // Update vehicle engine sound pitch and volume dynamically based on speed and throttle
-  public updateEngine(speedKmH: number, isThrottle: boolean, isKamaz: boolean) {
+  public updateEngine(speedKmH: number, isThrottle: boolean, engine: EngineSound) {
+    const isKamaz = engine === 'diesel_truck';
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain) return;
     if (this.ctx.state === 'suspended' && !this.pageHidden) {
       void this.ctx.resume().catch(() => {});
@@ -309,7 +315,8 @@ class SoundEngine {
   }
 
   // Horn (Heavy Truck or Standard)
-  public startHorn(isKamaz: boolean) {
+  public startHorn(horn: HornSound) {
+    const isKamaz = horn === 'air';
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain) return;
     if (this.hornOsc1 || this.hornSample) return; // already active
 
@@ -388,7 +395,8 @@ class SoundEngine {
   // Spatialized horn for a remote multiplayer vehicle. `volume` is the
   // distance-attenuated gain (0 = inaudible, computed by the caller from
   // distance to the local player) rather than a fixed level like the local horn.
-  public updateRemoteHorn(id: string, active: boolean, isKamaz: boolean, volume: number) {
+  public updateRemoteHorn(id: string, active: boolean, horn: HornSound, volume: number) {
+    const isKamaz = horn === 'air';
     if (!this.initialized || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const existing = this.remoteHorns.get(id);
@@ -510,14 +518,14 @@ class SoundEngine {
   // Stop and clean up any remote horn/siren nodes for a player who left
   // (disconnected, or otherwise dropped out of range permanently).
   public clearRemotePlayerSounds(id: string) {
-    this.updateRemoteHorn(id, false, false, 0);
+    this.updateRemoteHorn(id, false, 'car', 0);
     this.updateRemoteSiren(id, false, 0);
   }
 
   // Stop every remote player's horn/siren, e.g. when the whole multiplayer
   // session drops (the server connection resets, or the socket closes).
   public clearAllRemoteSounds() {
-    Array.from(this.remoteHorns.keys()).forEach((id) => this.updateRemoteHorn(id, false, false, 0));
+    Array.from(this.remoteHorns.keys()).forEach((id) => this.updateRemoteHorn(id, false, 'car', 0));
     Array.from(this.remoteSirens.keys()).forEach((id) => this.updateRemoteSiren(id, false, 0));
   }
 
@@ -629,10 +637,18 @@ class SoundEngine {
   }
 
   // Crash / Impact Sound (Metal/Thud)
-  public playCrash(impactForce: number) {
+  /** Событие симуляции; gain — слышимость по расстоянию (eventAudibility). */
+  public playEvent(event: SoundEvent, gain: number) {
+    if (gain <= 0.01) return;
+    if (event.kind === 'impact') this.playCrash(event.force, gain);
+    else if (event.kind === 'wood_break') this.playCrateBreak(gain);
+    else this.playHydrantSplash(gain);
+  }
+
+  public playCrash(impactForce: number, gain = 1) {
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
-    const volume = Math.min(0.6, Math.max(0.1, impactForce * 0.4));
+    const volume = Math.min(0.6, Math.max(0.1, impactForce * 0.4)) * gain;
     const hasSamples = this.audioSamples.has('impact-thud') && this.audioSamples.has('impact-metal');
     if (!this.crashLimiter.tryStart(now, hasSamples ? 1.2 : 0.32)) return;
 
@@ -679,7 +695,7 @@ class SoundEngine {
   }
 
   // Wood / Fence / Crate destruction
-  public playCrateBreak() {
+  public playCrateBreak(volume = 1) {
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const noise = this.ctx.createBufferSource();
@@ -689,7 +705,7 @@ class SoundEngine {
     filter.frequency.setValueAtTime(1200, now);
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.3, now);
+    gain.gain.setValueAtTime(0.3 * volume, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
 
     noise.connect(filter);
@@ -700,7 +716,7 @@ class SoundEngine {
   }
 
   // Water Hydrant Gush
-  public playHydrantSplash() {
+  public playHydrantSplash(volume = 1) {
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const noise = this.ctx.createBufferSource();
@@ -710,7 +726,7 @@ class SoundEngine {
     filter.frequency.setValueAtTime(2200, now);
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.35, now);
+    gain.gain.setValueAtTime(0.35 * volume, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
 
     noise.connect(filter);

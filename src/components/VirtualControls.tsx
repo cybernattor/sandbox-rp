@@ -66,16 +66,26 @@ function computeUiScale() {
   return Math.max(1, Math.min(1.7, Math.min(window.innerWidth, window.innerHeight) / 400));
 }
 
+/** Авторазмер: по короткой стороне экрана, от 0,85 на совсем низких экранах до 1,7 на планшетах. */
+export function autoUiScale(width: number, height: number): number {
+  return Math.max(0.85, Math.min(1.7, Math.min(width, height) / 400));
+}
+
 /** Portrait phones: the pedal cluster would otherwise overlap the wheel. */
 function computeNarrowFit() {
   if (typeof window === 'undefined' || window.innerWidth >= 520) return 1;
   return Math.max(0.8, Math.min(1, (window.innerWidth - 150) / 250));
 }
 
+function computeAutoScale() {
+  if (typeof window === 'undefined') return 1;
+  return autoUiScale(window.innerWidth, window.innerHeight);
+}
+
 function useUiScale() {
-  const [scale, setScale] = useState(() => ({ ui: computeUiScale(), fit: computeNarrowFit() }));
+  const [scale, setScale] = useState(() => ({ ui: computeUiScale(), auto: computeAutoScale(), fit: computeNarrowFit() }));
   useEffect(() => {
-    const update = () => setScale({ ui: computeUiScale(), fit: computeNarrowFit() });
+    const update = () => setScale({ ui: computeUiScale(), auto: computeAutoScale(), fit: computeNarrowFit() });
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, []);
@@ -87,22 +97,27 @@ const HINT_KEY = 'kamaz.touchHintSeen.v5';
 
 interface TouchLayout {
   lefty: boolean;
-  scale: number;
+  /** 'auto' — размер по экрану (по умолчанию); число — ручной множитель S/M/L. */
+  scale: 'auto' | number;
+  /** Версия формата: без неё `scale: 1` значило «по умолчанию», то есть авто. */
+  v?: number;
   /** Стик задаёт направление движения (true) или только руль влево/вправо (false). */
   heading: boolean;
 }
 
-const DEFAULT_LAYOUT: TouchLayout = { lefty: false, scale: 1, heading: true };
+const DEFAULT_LAYOUT: TouchLayout = { lefty: false, scale: 'auto', v: 2, heading: true };
 const SCALES = [0.85, 1, 1.15];
 
-function loadLayout(): TouchLayout {
+export function loadLayout(): TouchLayout {
   try {
     const raw = localStorage.getItem(LAYOUT_KEY);
     if (!raw) return DEFAULT_LAYOUT;
     const parsed = JSON.parse(raw);
     return {
       lefty: parsed?.lefty === true,
-      scale: SCALES.includes(parsed?.scale) ? parsed.scale : 1,
+      // Старые записи (без v) хранили 1 как значение по умолчанию: читаем как авто.
+      scale: parsed?.v === 2 && SCALES.includes(parsed?.scale) ? parsed.scale : 'auto',
+      v: 2,
       heading: parsed?.heading !== false,
     };
   } catch {
@@ -467,8 +482,10 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
   settingsOpen,
   onSettingsOpenChange,
 }) => {
-  const { ui: uiScale, fit: narrowFit } = useUiScale();
+  const { ui, auto, fit: narrowFit } = useUiScale();
   const [layout, setLayout] = useState<TouchLayout>(loadLayout);
+  // Стик и педали масштабируются вместе; в авто размер целиком берётся из экрана.
+  const uiScale = layout.scale === 'auto' ? auto : ui * layout.scale;
   const [cruise, setCruise] = useState(false);
   const [reverse, setReverse] = useState(false);
   const [showHint, setShowHint] = useState(() => {
@@ -617,7 +634,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
         {showPedals && (
           <div
             className="pointer-events-none flex flex-col items-end gap-2"
-            style={{ transform: `scale(${layout.scale * uiScale * narrowFit})`, transformOrigin: origin }}
+            style={{ transform: `scale(${uiScale * narrowFit})`, transformOrigin: origin }}
           >
             {/* Utility row */}
             <div className={`flex items-center gap-2 ${side}`}>
@@ -774,6 +791,15 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
           </button>
           <div className="flex items-center gap-1.5">
             <span className="shrink-0 pr-1 text-slate-400">Размер</span>
+            <button
+              id="vctrl-scale-auto"
+              onClick={() => updateLayout({ scale: 'auto' })}
+              className={`min-h-11 flex-1 rounded-lg font-mono ${
+                layout.scale === 'auto' ? 'bg-cyan-600 font-bold text-white' : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              Авто
+            </button>
             {SCALES.map((s) => (
               <button
                 key={s}

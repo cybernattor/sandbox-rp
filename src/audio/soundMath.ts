@@ -99,3 +99,20 @@ export function eventAudibility(dist: number): number {
   if (dist <= EVENT_FULL_DISTANCE) return 1;
   return distanceVolume(dist - EVENT_FULL_DISTANCE, EVENT_MAX_DISTANCE - EVENT_FULL_DISTANCE, 1);
 }
+
+/** Шины громкости: у каждой свой регулятор в настройках, все идут в общую громкость. */
+export type SoundBus = 'engine' | 'effects' | 'interface';
+export type SoundMix = Record<SoundBus, number>;
+export const SOUND_BUSES: readonly SoundBus[] = ['engine', 'effects', 'interface'];
+export const DEFAULT_SOUND_MIX: SoundMix = { engine: 1, effects: 1, interface: 1 };
+
+/** Сохранённая смесь из настроек: недостающее и мусор — по умолчанию, значения в 0..1. */
+export function normalizeSoundMix(value: unknown): SoundMix {
+  const source = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
+  const mix = { ...DEFAULT_SOUND_MIX };
+  for (const bus of SOUND_BUSES) {
+    const level = source[bus];
+    if (typeof level === 'number' && Number.isFinite(level)) mix[bus] = Math.min(1, Math.max(0, level));
+  }
+  return mix;
+}

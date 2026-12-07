@@ -1,6 +1,6 @@
 // Звук игры на Web Audio API: записи из public/audio (см. SOURCES.md) и синтез
 // там, где записи нет или она ещё не загрузилась. Чистая логика — в soundMath.ts.
-import { VoiceLimiter, makeSeamlessLoop } from './soundMath';
+import { DEFAULT_SOUND_MIX, SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, makeSeamlessLoop } from './soundMath';
 import type { SoundEvent } from './soundEvents';
 import type { VehicleSoundProfile } from '../types';
 
@@ -27,6 +27,8 @@ class SoundEngine {
   private volume: number = 1;
   private masterGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
+  private buses: Partial<Record<SoundBus, GainNode>> = {};
+  private mix: SoundMix = { ...DEFAULT_SOUND_MIX };
   // Не больше трёх ударов одновременно и не чаще раза в 80 мс.
   private crashLimiter = new VoiceLimiter(3, 0.08);
   private pageHidden = false;
@@ -79,6 +81,12 @@ class SoundEngine {
       this.compressor.release.setValueAtTime(0.25, this.ctx.currentTime);
       this.masterGain.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
+      for (const kind of SOUND_BUSES) {
+        const bus = this.ctx.createGain();
+        bus.gain.setValueAtTime(this.mix[kind], this.ctx.currentTime);
+        bus.connect(this.masterGain);
+        this.buses[kind] = bus;
+      }
 
       // Create white noise buffer for tire squeals, crashes, and hydrants
       const bufferSize = this.ctx.sampleRate * 2;
@@ -164,7 +172,7 @@ class SoundEngine {
     source.playbackRate.setValueAtTime(playbackRate, now);
     gain.gain.setValueAtTime(volume, now);
     source.connect(gain);
-    gain.connect(destination ?? this.masterGain);
+    gain.connect(destination ?? this.bus('effects'));
     source.start(now, Math.min(offset, Math.max(0, buffer.duration - 0.05)));
     if (duration !== undefined) {
       const fadeStart = now + Math.max(0, duration - STOP_FADE);
@@ -173,6 +181,20 @@ class SoundEngine {
       source.stop(fadeStart + STOP_FADE + 0.01);
     }
     return { source, gain };
+  }
+
+  /** Шина громкости (мотор, эффекты, интерфейс); до init её нет, но и звуков тоже. */
+  private bus(kind: SoundBus): AudioNode {
+    return this.buses[kind] ?? this.masterGain!;
+  }
+
+  /** Громкость по шинам из настроек; можно звать до init, применится при создании. */
+  public setMix(mix: SoundMix) {
+    this.mix = { ...mix };
+    if (!this.ctx) return;
+    for (const kind of SOUND_BUSES) {
+      this.buses[kind]?.gain.setTargetAtTime(mix[kind], this.ctx.currentTime, 0.03);
+    }
   }
 
   public setMuted(muted: boolean) {
@@ -216,7 +238,7 @@ class SoundEngine {
         this.engineSample.loop = true; // буфер уже склеен в prepareSample
         this.engineSampleGain = this.ctx.createGain();
         this.engineSample.connect(this.engineSampleGain);
-        this.engineSampleGain.connect(this.masterGain);
+        this.engineSampleGain.connect(this.bus('engine'));
         this.engineSample.start(now);
       }
       this.engineSample.playbackRate.setTargetAtTime(
@@ -252,7 +274,7 @@ class SoundEngine {
       this.engineOsc1.connect(this.engineFilter);
       this.engineOsc2.connect(this.engineFilter);
       this.engineFilter.connect(this.engineGain);
-      this.engineGain.connect(this.masterGain);
+      this.engineGain.connect(this.bus('engine'));
 
       this.engineGain.gain.setValueAtTime(0.08, this.ctx.currentTime);
       this.engineOsc1.start();
@@ -308,7 +330,7 @@ class SoundEngine {
 
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.bus('effects'));
 
     source.start(now);
     source.stop(now + 0.4);
@@ -359,7 +381,7 @@ class SoundEngine {
 
     this.hornOsc1.connect(this.hornGain);
     this.hornOsc2.connect(this.hornGain);
-    this.hornGain.connect(this.masterGain);
+    this.hornGain.connect(this.bus('effects'));
 
     this.hornOsc1.start(now);
     this.hornOsc2.start(now);
@@ -418,7 +440,7 @@ class SoundEngine {
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(volume, now + 0.05);
-    gain.connect(this.masterGain);
+    gain.connect(this.bus('effects'));
 
     // Чужой КАМАЗ гудит той же записью, что и свой.
     if (isKamaz && this.audioSamples.has('diesel-air-horn')) {
@@ -504,7 +526,7 @@ class SoundEngine {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.bus('effects'));
 
       osc.start(now);
       lfo.start(now);
@@ -573,7 +595,7 @@ class SoundEngine {
 
       this.sirenOsc.connect(filter);
       filter.connect(this.sirenGain);
-      this.sirenGain.connect(this.masterGain);
+      this.sirenGain.connect(this.bus('effects'));
 
       this.sirenOsc.start(now);
       this.sirenLfo.start(now);
@@ -595,7 +617,7 @@ class SoundEngine {
           this.skidGain = this.ctx.createGain();
           this.skidGain.gain.setValueAtTime(0.001, now);
           this.skidSource.connect(this.skidGain);
-          this.skidGain.connect(this.masterGain);
+          this.skidGain.connect(this.bus('effects'));
           this.skidSource.start(now);
         }
         this.skidSource.playbackRate.setTargetAtTime(0.9 + Math.min(0.35, intensity * 0.25), now, 0.1);
@@ -618,7 +640,7 @@ class SoundEngine {
 
         this.skidSource.connect(filter);
         filter.connect(this.skidGain);
-        this.skidGain.connect(this.masterGain);
+        this.skidGain.connect(this.bus('effects'));
 
         this.skidSource.start(now);
       }
@@ -671,7 +693,7 @@ class SoundEngine {
     oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
 
     osc.connect(oscGain);
-    oscGain.connect(this.masterGain);
+    oscGain.connect(this.bus('effects'));
     osc.start(now);
     osc.stop(now + 0.26);
 
@@ -689,7 +711,7 @@ class SoundEngine {
 
     noise.connect(filter);
     filter.connect(noiseGain);
-    noiseGain.connect(this.masterGain);
+    noiseGain.connect(this.bus('effects'));
     noise.start(now);
     noise.stop(now + 0.32);
   }
@@ -710,7 +732,7 @@ class SoundEngine {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.bus('effects'));
     noise.start(now);
     noise.stop(now + 0.2);
   }
@@ -731,7 +753,7 @@ class SoundEngine {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.bus('effects'));
     noise.start(now);
     noise.stop(now + 0.65);
   }
@@ -753,7 +775,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.35);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.bus('interface'));
       osc.start(now + idx * 0.08);
       osc.stop(now + idx * 0.08 + 0.4);
     });
@@ -773,7 +795,7 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
 
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.bus('effects'));
     osc.start(now);
     osc.stop(now + 0.1);
   }
@@ -792,7 +814,7 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
 
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.bus('effects'));
     osc.start(now);
     osc.stop(now + 0.04);
   }
@@ -833,7 +855,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, now + at + 0.18);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.bus('interface'));
       osc.start(now + at);
       osc.stop(now + at + 0.2);
     });

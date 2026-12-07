@@ -20,7 +20,7 @@ import { MissionManager } from './game/missions';
 import type { PixiGameRenderer } from './game/pixiRenderer';
 import { MultiplayerClient } from './network/multiplayerClient';
 import { sound } from './audio/soundEngine';
-import { createAirBrakeState, distanceVolume, eventAudibility, stepAirBrake } from './audio/soundMath';
+import { createAirBrakeState, DEFAULT_SOUND_MIX, distanceVolume, eventAudibility, SoundMix, stepAirBrake } from './audio/soundMath';
 import { HUD } from './components/HUD';
 import { MainMenu } from './components/MainMenu';
 import { stepZoom, wheelZoomStep } from './game/cameraZoom';
@@ -225,6 +225,7 @@ export default function App() {
   const [isNight, setIsNight] = useState<boolean>(preferencesRef.current.isNight);
   const [isMuted, setIsMuted] = useState<boolean>(preferencesRef.current.muted);
   const [volume, setVolume] = useState<number>(preferencesRef.current.volume ?? 1);
+  const [soundMix, setSoundMix] = useState<SoundMix>(preferencesRef.current.soundMix ?? DEFAULT_SOUND_MIX);
   const [zoom, setZoom] = useState<number>(preferencesRef.current.zoom);
   // The render loop reads these through refs. Putting them in the effect's
   // dependency list would tear down the WebGL renderer - and re-upload the
@@ -306,9 +307,11 @@ export default function App() {
   useEffect(() => {
     sound.setMuted(isMuted);
     sound.setVolume(volume);
+    sound.setMix(soundMix);
     saveUserPreferences({
       muted: isMuted,
       volume,
+      soundMix,
       zoom,
       isNight,
       showFps,
@@ -317,7 +320,7 @@ export default function App() {
       vehicleType: playerVehicleRef.current.type,
       vehicleColor: playerVehicleRef.current.color,
     });
-  }, [isMuted, volume, zoom, isNight, showFps, playerName, mpRoomId]);
+  }, [isMuted, volume, soundMix, zoom, isNight, showFps, playerName, mpRoomId]);
 
   // Back to the start screen. The multiplayer effect below depends on
   // gameStarted, so the sandbox room is left by its cleanup. Career money
@@ -1179,6 +1182,7 @@ export default function App() {
     saveUserPreferences({
       muted: isMuted,
       volume,
+      soundMix,
       zoom,
       isNight,
       showFps,
@@ -1296,6 +1300,8 @@ export default function App() {
           isTouchDevice={isTouchDevice}
           isMuted={isMuted}
           volume={volume}
+          soundMix={soundMix}
+          onSoundMixChange={setSoundMix}
           onToggleMute={() => setIsMuted((current) => !current)}
             onVolumeChange={setVolume}
             showFps={showFps}
@@ -1471,6 +1477,8 @@ export default function App() {
           multiplayer={MODE_RULES[gameMode].multiplayer}
           isMuted={isMuted}
           volume={volume}
+          soundMix={soundMix}
+          onSoundMixChange={setSoundMix}
           showFps={showFps}
           isNight={isNight}
           onToggleMute={() => setIsMuted((current) => !current)}

@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { GameMode, MODE_LABELS } from '../game/gameMode';
 import { Truck, Users, Gamepad2, Wrench, Briefcase, Moon, Volume2, VolumeX, Settings, RotateCw, Github, Scale, UserRound, Play } from 'lucide-react';
+import { SoundMix } from '../audio/soundMath';
+import { SoundMixSliders } from './SoundMixSliders';
 
 interface MainMenuProps {
   isTouchDevice: boolean;
   isMuted: boolean;
   volume: number;
+  soundMix: SoundMix;
+  onSoundMixChange: (mix: SoundMix) => void;
   onToggleMute: () => void;
   onVolumeChange: (volume: number) => void;
   showFps: boolean;
@@ -62,6 +66,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   isTouchDevice,
   isMuted,
   volume,
+  soundMix,
+  onSoundMixChange,
   onToggleMute,
   onVolumeChange,
   showFps,
@@ -249,6 +255,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               value={volume}
               onChange={(event) => onVolumeChange(Number(event.target.value))}
               className="mt-2 w-full accent-cyan-400"
+            />
+            <SoundMixSliders
+              mix={soundMix}
+              onChange={onSoundMixChange}
+              idPrefix="main-menu-mix"
+              className="mt-3"
+              labelClassName="w-24 text-xs text-slate-400"
             />
             <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-800 pt-3">
               <span className="text-xs text-slate-300">Показывать FPS</span>

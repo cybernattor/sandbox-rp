@@ -20,6 +20,7 @@ import { MissionManager } from './game/missions';
 import type { PixiGameRenderer } from './game/pixiRenderer';
 import { MultiplayerClient } from './network/multiplayerClient';
 import { sound } from './audio/soundEngine';
+import { createAirBrakeState, distanceVolume, stepAirBrake } from './audio/soundMath';
 import { HUD } from './components/HUD';
 import { MainMenu } from './components/MainMenu';
 import { stepZoom, wheelZoomStep } from './game/cameraZoom';
@@ -190,7 +191,7 @@ export default function App() {
 
   // Input states
   const keysRef = useRef<{ [key: string]: boolean }>({});
-  const airBrakeWasPressedRef = useRef(false);
+  const airBrakeRef = useRef(createAirBrakeState());
   // Analog steering from the touch wheel: -1..1 while held, null when the
   // wheel isn't being touched (steering then falls back to the A/D keys).
   const steerAxisRef = useRef<number | null>(null);
@@ -596,20 +597,29 @@ export default function App() {
     };
 
     const handleWindowBlur = () => clearActiveInputs();
+    // Свёрнутая вкладка или приложение: кадры встают, а зацикленный мотор
+    // продолжал бы гудеть на последней громкости.
     const handleVisibilityChange = () => {
       if (document.hidden) clearActiveInputs();
+      sound.setPageHidden(document.hidden);
     };
+    const handlePageHide = () => sound.setPageHidden(true);
+    const handlePageShow = () => sound.setPageHidden(document.hidden);
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleWindowBlur);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleWindowBlur);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
     };
   }, []);
 
@@ -850,8 +860,7 @@ export default function App() {
         const isThrottle = pedals.throttle;
         const isKamaz = v.type.startsWith('kamaz');
         const isBraking = pedals.brake;
-        if (isKamaz && isBraking && !airBrakeWasPressedRef.current) sound.playAirBrake();
-        airBrakeWasPressedRef.current = isBraking;
+        if (stepAirBrake(airBrakeRef.current, isBraking, v.speed, delta) && isKamaz) sound.playAirBrake();
         sound.updateEngine(Math.round(v.speed * 3.6), isThrottle, isKamaz);
       } else {
         physicsRef.current.updatePlayerCharacter(
@@ -872,7 +881,7 @@ export default function App() {
         constrainGroundToGradeStructures(cityMapRef.current.gradeStructures, walkerBody, 8, 8);
         char.x = walkerBody.x;
         char.y = walkerBody.y;
-        airBrakeWasPressedRef.current = false;
+        stepAirBrake(airBrakeRef.current, false, 0, delta);
         sound.stopEngine();
       }
 
@@ -1054,12 +1063,10 @@ export default function App() {
         const dist = Math.hypot(p.x - listenerX, p.y - listenerY);
         const isKamaz = p.vehicleType?.startsWith('kamaz') ?? false;
 
-        const hornFalloff = Math.max(0, 1 - dist / REMOTE_HORN_MAX_DIST);
-        const hornVolume = REMOTE_HORN_BASE_VOLUME * hornFalloff * hornFalloff;
+        const hornVolume = distanceVolume(dist, REMOTE_HORN_MAX_DIST, REMOTE_HORN_BASE_VOLUME);
         sound.updateRemoteHorn(p.id, p.isHonking && p.inVehicle, isKamaz, hornVolume);
 
-        const sirenFalloff = Math.max(0, 1 - dist / REMOTE_SIREN_MAX_DIST);
-        const sirenVolume = REMOTE_SIREN_BASE_VOLUME * sirenFalloff * sirenFalloff;
+        const sirenVolume = distanceVolume(dist, REMOTE_SIREN_MAX_DIST, REMOTE_SIREN_BASE_VOLUME);
         sound.updateRemoteSiren(p.id, p.isSiren && p.inVehicle, sirenVolume);
       });
 

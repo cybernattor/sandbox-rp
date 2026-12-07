@@ -1,10 +1,30 @@
-// Pure Web Audio API Sound Synthesizer - Zero external audio files required!
+// Звук игры на Web Audio API: записи из public/audio (см. SOURCES.md) и синтез
+// там, где записи нет или она ещё не загрузилась. Чистая логика — в soundMath.ts.
+import { VoiceLimiter, makeSeamlessLoop } from './soundMath';
+
+/** Плавное затухание перед остановкой разового звука: обрыв посреди волны щёлкает. */
+const STOP_FADE = 0.03;
+
+/**
+ * Переводит параметр к value за duration секунд от текущего значения.
+ * linearRampToValueAtTime без опорной точки в now начинает рампу от прошлого
+ * события (иногда секунды назад), и громкость скачком падает почти в ноль: щелчок.
+ */
+function rampTo(param: AudioParam, value: number, now: number, duration: number) {
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(param.value, now);
+  param.linearRampToValueAtTime(value, now + duration);
+}
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
   private volume: number = 1;
   private masterGain: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  // Не больше трёх ударов одновременно и не чаще раза в 80 мс.
+  private crashLimiter = new VoiceLimiter(3, 0.08);
+  private pageHidden = false;
   
   // Continuous sound nodes
   private engineOsc1: OscillatorNode | null = null;
@@ -33,7 +53,7 @@ class SoundEngine {
   // Kept separate from the local player's own horn/siren nodes above so several
   // remote players can honk or run their siren at once, each at its own
   // distance-based volume.
-  private remoteHorns: Map<string, { osc1: OscillatorNode; osc2: OscillatorNode; gain: GainNode }> = new Map();
+  private remoteHorns: Map<string, { gain: GainNode; stop: () => void }> = new Map();
   private remoteSirens: Map<string, { osc: OscillatorNode; lfo: OscillatorNode; gain: GainNode }> = new Map();
 
   private initialized: boolean = false;
@@ -45,7 +65,15 @@ class SoundEngine {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 0.35 * this.volume, this.ctx.currentTime);
-      this.masterGain.connect(this.ctx.destination);
+      // Лимитер на выходе: при цепной аварии удары, гудки и мотор складываются.
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(-12, this.ctx.currentTime);
+      this.compressor.knee.setValueAtTime(6, this.ctx.currentTime);
+      this.compressor.ratio.setValueAtTime(8, this.ctx.currentTime);
+      this.compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
+      this.compressor.release.setValueAtTime(0.25, this.ctx.currentTime);
+      this.masterGain.connect(this.compressor);
+      this.compressor.connect(this.ctx.destination);
 
       // Create white noise buffer for tire squeals, crashes, and hydrants
       const bufferSize = this.ctx.sampleRate * 2;
@@ -78,14 +106,49 @@ class SoundEngine {
         const response = await fetch(url);
         if (!response.ok) return;
         const buffer = await this.ctx!.decodeAudioData(await response.arrayBuffer());
-        this.audioSamples.set(name, buffer);
+        this.audioSamples.set(name, this.prepareSample(name, buffer));
       } catch (error) {
         console.warn(`Could not load audio sample ${name}:`, error);
       }
     }));
   }
 
-  private playSample(name: string, volume: number, playbackRate = 1, offset = 0) {
+  // Зацикленные записи режутся до ровного по громкости участка и склеиваются
+  // заранее (makeSeamlessLoop). Участки подобраны по огибающей громкости:
+  // у дизеля первые ~7,5 с нарастание и с 56 с затухание (прежняя петля 2..60 с
+  // раз в минуту проседала до трети громкости); запись шин — отдельные скрипы
+  // с паузами, ровный визг только на 1..2,2 с (прежняя петля пульсировала).
+  private prepareSample(name: string, buffer: AudioBuffer): AudioBuffer {
+    if (!this.ctx) return buffer;
+    const region = name === 'diesel-idle' ? [8, Math.min(55.5, buffer.duration - 0.5)]
+      : name === 'tire-squeal' ? [1, 2.2]
+      : null;
+    if (!region || region[1] - region[0] < 1) return buffer;
+    const rate = buffer.sampleRate;
+    const fade = Math.round(0.25 * rate);
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) =>
+      makeSeamlessLoop(buffer.getChannelData(c), region[0] * rate, region[1] * rate, fade));
+    const loop = this.ctx.createBuffer(buffer.numberOfChannels, channels[0].length, rate);
+    channels.forEach((data, c) => loop.copyToChannel(data, c));
+    return loop;
+  }
+
+  /** Сворачивание вкладки или приложения: иначе зацикленный мотор гудит в фоне. */
+  public setPageHidden(hidden: boolean) {
+    this.pageHidden = hidden;
+    if (!this.ctx) return;
+    if (hidden) {
+      void this.ctx.suspend().catch(() => {});
+    } else if (this.ctx.state !== 'running') {
+      void this.ctx.resume().catch(() => {});
+    }
+  }
+
+  /**
+   * Разовый звук из записи. С duration звук сам затухает к концу (STOP_FADE)
+   * и останавливается, а не обрывается посреди волны.
+   */
+  private playSample(name: string, volume: number, playbackRate = 1, offset = 0, duration?: number, destination?: AudioNode) {
     if (!this.ctx || !this.masterGain || this.isMuted) return null;
     const buffer = this.audioSamples.get(name);
     if (!buffer) return null;
@@ -96,8 +159,14 @@ class SoundEngine {
     source.playbackRate.setValueAtTime(playbackRate, now);
     gain.gain.setValueAtTime(volume, now);
     source.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(destination ?? this.masterGain);
     source.start(now, Math.min(offset, Math.max(0, buffer.duration - 0.05)));
+    if (duration !== undefined) {
+      const fadeStart = now + Math.max(0, duration - STOP_FADE);
+      gain.gain.setValueAtTime(volume, fadeStart);
+      gain.gain.linearRampToValueAtTime(0, fadeStart + STOP_FADE);
+      source.stop(fadeStart + STOP_FADE + 0.01);
+    }
     return { source, gain };
   }
 
@@ -126,8 +195,8 @@ class SoundEngine {
   // Update vehicle engine sound pitch and volume dynamically based on speed and throttle
   public updateEngine(speedKmH: number, isThrottle: boolean, isKamaz: boolean) {
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain) return;
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+    if (this.ctx.state === 'suspended' && !this.pageHidden) {
+      void this.ctx.resume().catch(() => {});
     }
 
     const now = this.ctx.currentTime;
@@ -138,9 +207,7 @@ class SoundEngine {
         const sample = this.audioSamples.get('diesel-idle')!;
         this.engineSample = this.ctx.createBufferSource();
         this.engineSample.buffer = sample;
-        this.engineSample.loop = true;
-        this.engineSample.loopStart = 2;
-        this.engineSample.loopEnd = Math.max(2.1, sample.duration - 2);
+        this.engineSample.loop = true; // буфер уже склеен в prepareSample
         this.engineSampleGain = this.ctx.createGain();
         this.engineSample.connect(this.engineSampleGain);
         this.engineSampleGain.connect(this.masterGain);
@@ -217,8 +284,7 @@ class SoundEngine {
     const sample = this.audioSamples.get('air-brake-release');
     if (sample) {
       const maxOffset = Math.max(0, sample.duration - 0.55);
-      const sound = this.playSample('air-brake-release', 0.18, 0.9 + Math.random() * 0.2, Math.random() * maxOffset);
-      sound?.source.stop(this.ctx.currentTime + 0.5);
+      this.playSample('air-brake-release', 0.18, 0.9 + Math.random() * 0.2, Math.random() * maxOffset, 0.5);
       return;
     }
     const now = this.ctx.currentTime;
@@ -302,7 +368,7 @@ class SoundEngine {
     }
     if (this.hornGain && this.ctx && this.hornOsc1 && this.hornOsc2) {
       const now = this.ctx.currentTime;
-      this.hornGain.gain.linearRampToValueAtTime(0.001, now + 0.08);
+      rampTo(this.hornGain.gain, 0, now, 0.08);
       setTimeout(() => {
         try {
           this.hornOsc1?.stop();
@@ -329,53 +395,59 @@ class SoundEngine {
 
     if (!active || this.isMuted || volume <= 0.001) {
       if (existing) {
-        existing.gain.gain.linearRampToValueAtTime(0.001, now + 0.08);
-        setTimeout(() => {
-          try {
-            existing.osc1.stop();
-            existing.osc2.stop();
-            existing.osc1.disconnect();
-            existing.osc2.disconnect();
-          } catch (_) {
-            // ignore
-          }
-        }, 100);
+        rampTo(existing.gain.gain, 0, now, 0.08);
+        setTimeout(existing.stop, 100);
         this.remoteHorns.delete(id);
       }
       return;
     }
 
-    if (!existing) {
-      const osc1 = this.ctx.createOscillator();
-      const osc2 = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-
-      if (isKamaz) {
-        osc1.type = 'sawtooth';
-        osc2.type = 'triangle';
-        osc1.frequency.setValueAtTime(164.8, now);
-        osc2.frequency.setValueAtTime(220.0, now);
-      } else {
-        osc1.type = 'sawtooth';
-        osc2.type = 'triangle';
-        osc1.frequency.setValueAtTime(349.23, now);
-        osc2.frequency.setValueAtTime(440.0, now);
-      }
-
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(volume, now + 0.05);
-
-      osc1.connect(gain);
-      osc2.connect(gain);
-      gain.connect(this.masterGain);
-
-      osc1.start(now);
-      osc2.start(now);
-
-      this.remoteHorns.set(id, { osc1, osc2, gain });
-    } else {
+    if (existing) {
       existing.gain.gain.setTargetAtTime(volume, now, 0.05);
+      return;
     }
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.05);
+    gain.connect(this.masterGain);
+
+    // Чужой КАМАЗ гудит той же записью, что и свой.
+    if (isKamaz && this.audioSamples.has('diesel-air-horn')) {
+      const sound = this.playSample('diesel-air-horn', 1, 1, 0, undefined, gain);
+      if (sound) {
+        this.remoteHorns.set(id, {
+          gain,
+          stop: () => { try { sound.source.stop(); sound.gain.disconnect(); gain.disconnect(); } catch (_) {} },
+        });
+        return;
+      }
+    }
+
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc2.type = 'triangle';
+    osc1.frequency.setValueAtTime(isKamaz ? 164.8 : 349.23, now);
+    osc2.frequency.setValueAtTime(isKamaz ? 220.0 : 440.0, now);
+    osc1.connect(gain);
+    osc2.connect(gain);
+    osc1.start(now);
+    osc2.start(now);
+    this.remoteHorns.set(id, {
+      gain,
+      stop: () => {
+        try {
+          osc1.stop();
+          osc2.stop();
+          osc1.disconnect();
+          osc2.disconnect();
+          gain.disconnect();
+        } catch (_) {
+          // ignore
+        }
+      },
+    });
   }
 
   // Spatialized siren for a remote emergency vehicle. Same volume contract as
@@ -387,7 +459,7 @@ class SoundEngine {
 
     if (!active || this.isMuted || volume <= 0.001) {
       if (existing) {
-        existing.gain.gain.linearRampToValueAtTime(0.001, now + 0.1);
+        rampTo(existing.gain.gain, 0, now, 0.1);
         setTimeout(() => {
           try {
             existing.osc.stop();
@@ -454,7 +526,7 @@ class SoundEngine {
     if (!this.initialized || !this.ctx || !this.masterGain) return;
     if (this.isMuted || !active) {
       if (this.sirenGain) {
-        this.sirenGain.gain.linearRampToValueAtTime(0.001, this.ctx.currentTime + 0.1);
+        rampTo(this.sirenGain.gain, 0, this.ctx.currentTime, 0.1);
         setTimeout(() => {
           try {
             this.sirenOsc?.stop();
@@ -519,7 +591,8 @@ class SoundEngine {
           this.skidSource.start(now);
         }
         this.skidSource.playbackRate.setTargetAtTime(0.9 + Math.min(0.35, intensity * 0.25), now, 0.1);
-        this.skidGain?.gain.setTargetAtTime(Math.min(0.13, intensity * 0.14), now, 0.08);
+        // Ровный участок петли громче прежнего среднего по записи в ~1,5 раза.
+        this.skidGain?.gain.setTargetAtTime(Math.min(0.09, intensity * 0.1), now, 0.08);
         return;
       }
       if (!this.skidGain) {
@@ -547,7 +620,8 @@ class SoundEngine {
       this.skidGain.gain.setTargetAtTime(0.001, now, 0.08);
       if (this.skidSource) {
         const source = this.skidSource;
-        setTimeout(() => { try { source.stop(); } catch (_) {} }, 300);
+        // 0.08 с — постоянная времени: через 400 мс остаётся меньше 1%, без щелчка.
+        setTimeout(() => { try { source.stop(); } catch (_) {} }, 400);
         this.skidSource = null;
         this.skidGain = null;
       }
@@ -559,14 +633,14 @@ class SoundEngine {
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const volume = Math.min(0.6, Math.max(0.1, impactForce * 0.4));
+    const hasSamples = this.audioSamples.has('impact-thud') && this.audioSamples.has('impact-metal');
+    if (!this.crashLimiter.tryStart(now, hasSamples ? 1.2 : 0.32)) return;
 
-    if (this.audioSamples.has('impact-thud') && this.audioSamples.has('impact-metal')) {
+    if (hasSamples) {
       const rate = 0.88 + Math.random() * 0.24;
-      const thud = this.playSample('impact-thud', volume * 0.5, rate);
-      const metal = this.playSample('impact-metal', volume * 0.28, 0.84 + Math.random() * 0.32,
-        Math.random() * Math.max(0, this.audioSamples.get('impact-metal')!.duration - 0.35));
-      thud?.source.stop(now + 1.2);
-      metal?.source.stop(now + 0.7);
+      this.playSample('impact-thud', volume * 0.5, rate, 0, 1.2);
+      this.playSample('impact-metal', volume * 0.28, 0.84 + Math.random() * 0.32,
+        Math.random() * Math.max(0, this.audioSamples.get('impact-metal')!.duration - 0.75), 0.7);
       return;
     }
 

@@ -1347,6 +1347,7 @@ export default function App() {
             onSendChat={(text) => multiplayerRef.current?.sendChat(text)}
             onClose={() => setShowChat(false)}
             onOpenNetworkSettings={() => { setShowChat(false); setShowMultiplayer(true); }}
+            isTouchDevice={isTouchDevice}
           />
         ) : null}
       />

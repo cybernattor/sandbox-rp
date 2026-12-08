@@ -173,6 +173,14 @@ export function ambienceGain(active: boolean, isNight: boolean, inVehicle: boole
   return AMBIENCE_DAY_GAIN * (isNight ? AMBIENCE_NIGHT_FACTOR : 1) * (inVehicle ? AMBIENCE_CABIN_FACTOR : 1);
 }
 
+/**
+ * Писк включается задним ходом (педаль назад нажата), а не движением назад:
+ * машину, которая катится назад после удара или по инерции, слышно без писка.
+ */
+export function reverseBeepOn(profile: { reverseBeep: boolean }, reverseInput: boolean): boolean {
+  return profile.reverseBeep && reverseInput;
+}
+
 /** Писк заднего хода: сигнал REVERSE_BEEP_LENGTH секунд раз в REVERSE_BEEP_PERIOD. */
 export const REVERSE_BEEP_PERIOD = 0.9;
 export const REVERSE_BEEP_LENGTH = 0.45;

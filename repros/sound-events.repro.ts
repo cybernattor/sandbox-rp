@@ -7,8 +7,9 @@ import { fileURLToPath } from 'node:url';
 import type { SoundEvent } from '../src/audio/soundEvents';
 import {
   AMBIENCE_DAY_GAIN, EVENT_FULL_DISTANCE, EVENT_MAX_DISTANCE, REVERSE_BEEP_LENGTH, REVERSE_BEEP_PERIOD,
-  ambienceGain, eventAudibility, scheduleReverseBeeps,
+  ambienceGain, eventAudibility, reverseBeepOn, scheduleReverseBeeps,
 } from '../src/audio/soundMath';
+import { resolveKeyboardPedals } from '../src/game/vehicleDynamics';
 import type { Building } from '../src/game/cityMap';
 import { PhysicsEngine } from '../src/game/physics';
 import { VEHICLE_CONFIGS } from '../src/game/vehicleConfigs';
@@ -107,6 +108,18 @@ for (const [type, config] of Object.entries(VEHICLE_CONFIGS) as Array<[VehicleCa
   // Задний ход до 12,48 с, очередь на 0,15 с вперёд (до 12,63): писки в 10; 10,9; 11,8.
   if (starts.length !== 3 || nextAt !== null) fail(`за 2,5 с заднего хода ${starts.length} писков, после выключения очередь ${nextAt}`);
   if (REVERSE_BEEP_LENGTH >= REVERSE_BEEP_PERIOD) fail('писк длиннее периода: сливается в сплошной тон');
+}
+
+/** Писк от заднего хода, а не от отката: катится назад без педали — тишина. */
+{
+  const truck = VEHICLE_CONFIGS.kamaz_dump.sound;
+  const coasting = resolveKeyboardPedals(-3, false, false, false);
+  if (reverseBeepOn(truck, coasting.reverse)) fail('КАМАЗ катится назад без педали, а писк включён');
+  const backing = resolveKeyboardPedals(-3, false, true, false);
+  if (!reverseBeepOn(truck, backing.reverse)) fail('КАМАЗ едет назад на педали без писка');
+  if (!reverseBeepOn(truck, resolveKeyboardPedals(0, false, true, false).reverse)) fail('задний ход включён на месте без писка');
+  if (reverseBeepOn(truck, resolveKeyboardPedals(5, false, true, false).reverse)) fail('тормоз на ходу вперёд пищит как задний ход');
+  if (reverseBeepOn(VEHICLE_CONFIGS.sedan.sound, backing.reverse)) fail('у седана писк заднего хода');
 }
 
 /** Фон улицы: молчит вне игры, ночью и из кабины тише, но не пропадает. */

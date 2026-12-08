@@ -2,7 +2,7 @@
 // там, где записи нет или она ещё не загрузилась. Чистая логика — в soundMath.ts.
 import {
   DEFAULT_SOUND_MIX, REVERSE_BEEP_LENGTH, SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, ambienceGain,
-  engineSampleParams, makeLoopAfterHead, makeSeamlessLoop, scheduleReverseBeeps,
+  crashSample, engineSampleParams, makeLoopAfterHead, makeSeamlessLoop, scheduleReverseBeeps,
 } from './soundMath';
 import { SOUND_SAMPLES, SampleAsset, SampleName } from './soundAssets';
 import type { SoundEvent } from './soundEvents';
@@ -734,14 +734,13 @@ class SoundEngine {
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const volume = Math.min(0.6, Math.max(0.1, impactForce * 0.4)) * gain;
-    const hasSamples = this.audioSamples.has('impact-thud') && this.audioSamples.has('impact-metal');
-    if (!this.crashLimiter.tryStart(now, hasSamples ? 1.2 : 0.32)) return;
+    const crash = crashSample(impactForce);
+    const hasSample = this.audioSamples.has(crash.name);
+    if (!this.crashLimiter.tryStart(now, hasSample ? crash.duration : 0.32)) return;
 
-    if (hasSamples) {
-      const rate = 0.88 + Math.random() * 0.24;
-      this.playSample('impact-thud', volume * 0.5, rate, 0, 1.2);
-      this.playSample('impact-metal', volume * 0.28, 0.84 + Math.random() * 0.32,
-        Math.random() * Math.max(0, this.audioSamples.get('impact-metal')!.duration - 0.75), 0.7);
+    if (hasSample) {
+      // Небольшой разброс тона: одинаковые удары подряд звучат не копией.
+      this.playSample(crash.name, volume * crash.gain, 0.94 + Math.random() * 0.12, 0, crash.duration);
       return;
     }
 

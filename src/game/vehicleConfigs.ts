@@ -1,4 +1,11 @@
-import { VehicleCategory, VehicleConfig } from '../types';
+import { VehicleCategory, VehicleConfig, VehicleSoundProfile } from '../types';
+
+const TRUCK_SOUND: VehicleSoundProfile = { engine: 'diesel', horn: 'air', airBrake: true, reverseBeep: true };
+const CAR_SOUND: VehicleSoundProfile = { engine: 'petrol', horn: 'car', airBrake: false, reverseBeep: false };
+// Запись дизеля — это и есть автобус; гудок и тормоза пока легковые.
+const BUS_SOUND: VehicleSoundProfile = { engine: 'diesel', horn: 'car', airBrake: false, reverseBeep: true };
+// Спорткару подходящей записи не нашлось (07.12.2026): остаётся синтез.
+const SPORT_SOUND: VehicleSoundProfile = { engine: 'synth', horn: 'car', airBrake: false, reverseBeep: false };
 
 // Internal vehicle speed is measured in world units per simulation tick.
 // Configured top speeds and acceleration values use km/h-based units.
@@ -25,6 +32,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.94,
     durability: 450,
     defaultColor: '#f97316', // Orange
+    sound: TRUCK_SOUND,
     cargoCapacity: 5,
     description: 'Легендарный трёхосный самосвал. Мощный дизельный двигатель, огромная грузоподъёмность и несгибаемый характер.',
   },
@@ -48,6 +56,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.93,
     durability: 420,
     defaultColor: '#0284c7', // Blue
+    sound: TRUCK_SOUND,
     cargoCapacity: 8,
     description: 'Классический бортовой грузовик для дальних перевозок контейнеров, техники и стройматериалов.',
   },
@@ -71,6 +80,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.91,
     durability: 300,
     defaultColor: '#334155', // Slate
+    sound: CAR_SOUND,
     cargoCapacity: 2,
     description: 'Тяжёлый рамный пикап 4х4 с усиленным бампером и отличной проходимостью.',
   },
@@ -94,6 +104,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.89,
     durability: 240,
     defaultColor: '#ffffff', // White with Red Cross
+    sound: CAR_SOUND,
     hasSiren: true,
     description: 'Реанимобиль с громкой спецсиреной и проблесковыми маячками. Пропускается всеми на перекрёстках.',
   },
@@ -117,6 +128,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.88,
     durability: 260,
     defaultColor: '#0f172a', // Dark Navy/White
+    sound: CAR_SOUND,
     hasSiren: true,
     description: 'Патрульный перехватчик с форсированным мотором, красно-синей люстрой и повышенной управляемостью.',
   },
@@ -140,6 +152,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.87,
     durability: 180,
     defaultColor: '#0d9488', // Teal/Cyan as in screenshot
+    sound: CAR_SOUND,
     description: 'Удобный и сбалансированный четырёхдверный седан для повседневных поездок по городу.',
   },
   hatchback: {
@@ -162,6 +175,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.86,
     durability: 150,
     defaultColor: '#e11d48', // Red
+    sound: CAR_SOUND,
     description: 'Маневренный городской хэтчбек. Легко паркуется и быстро разгоняется.',
   },
   sports: {
@@ -184,6 +198,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.82, // Slides easily for drifting
     durability: 160,
     defaultColor: '#9333ea', // Purple
+    sound: SPORT_SOUND,
     description: 'Быстрое заднеприводное купе с низким центром тяжести для дрифта и гонок по проспектам.',
   },
   bus: {
@@ -206,6 +221,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.95,
     durability: 550,
     defaultColor: '#2563eb', // Blue
+    sound: BUS_SOUND,
     cargoCapacity: 25,
     description: 'Вместительный пассажирский автобус. Медленно разгоняется, но сносит любые легковушки на пути.',
   },
@@ -229,6 +245,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.88,
     durability: 190,
     defaultColor: '#eab308', // Yellow
+    sound: CAR_SOUND,
     description: 'Жёлтое такси с шашечками на крыше для выполнения заказов по перевозке пассажиров.',
   },
 };

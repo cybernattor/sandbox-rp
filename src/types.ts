@@ -10,6 +10,19 @@ export type VehicleCategory =
   | 'bus'
   | 'taxi';
 
+/**
+ * Звуки машины. Мотор: запись дизеля, запись бензинового (легковушки) или
+ * синтез, пока своей записи нет (спорткар). Записи — src/audio/soundAssets.ts.
+ */
+export interface VehicleSoundProfile {
+  engine: 'diesel' | 'petrol' | 'synth';
+  horn: 'air' | 'car';
+  /** Шипение пневмотормоза при остановке и отпускании тормоза. */
+  airBrake: boolean;
+  /** Писк при движении задним ходом (грузовики и автобус). */
+  reverseBeep: boolean;
+}
+
 export interface VehicleConfig {
   id: VehicleCategory;
   name: string;
@@ -33,6 +46,7 @@ export interface VehicleConfig {
   driftFriction: number;
   durability: number;
   defaultColor: string;
+  sound: VehicleSoundProfile;
   hasSiren?: boolean;
   cargoCapacity?: number;
   description: string;

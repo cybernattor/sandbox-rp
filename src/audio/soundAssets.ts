@@ -1,0 +1,47 @@
+// Записи из public/audio, которые грузит движок звука. Авторы и лицензии — в
+// public/audio/SOURCES.md; repros/sound-assets.repro.ts сверяет этот список с
+// файлами и SOURCES.md. Громкость файлов при кодировании подогнана к прежним
+// звукам (участок петли того же уровня), поэтому усиления в soundEngine не менялись.
+
+/**
+ * Авторы записей и лицензии. Ссылка стоит в главном меню: CC BY-SA
+ * (impact-metal) требует указать автора там, где пользователь видит игру.
+ */
+export const SOUND_CREDITS_URL = 'https://github.com/cybernattor/sandbox-rp/blob/main/public/audio/SOURCES.md';
+
+/** Как зациклить запись: участок [start, end) секунд, шов сглаживается на fade секунд. */
+export interface SampleLoop {
+  start: number;
+  end: number;
+  fade: number;
+  /**
+   * Сохранить начало записи до start (атаку гудка) и зацикливать только участок
+   * после него: звук играет с начала, а пока кнопка держится, крутится петля.
+   */
+  keepHead?: boolean;
+}
+
+export interface SampleAsset {
+  file: string;
+  loop?: SampleLoop;
+}
+
+export const SOUND_SAMPLES = {
+  // Дизель автобуса/грузовика (kyles, CC0): ровный почти весь, края по 0,5 с срезаны.
+  'truck-diesel-idle': { file: 'truck-diesel-idle.mp3', loop: { start: 0.5, end: 24.5, fade: 0.25 } },
+  // Honda CR-V из салона (AndrewAlexander, CC0): провал громкости на 7–7,5 с обходим.
+  'car-petrol-idle': { file: 'car-petrol-idle.mp3', loop: { start: 8, end: 14.9, fade: 0.25 } },
+  // Визг шин (BigSoundBank, CC0): в начале громче, ровно на 0,6–1,45 с.
+  'tire-screech': { file: 'tire-screech.mp3', loop: { start: 0.6, end: 1.45, fade: 0.15 } },
+  // Гудок легковушки (DeVern, CC0): атака 0,11 с, дальше ровный тон крутится, пока держат.
+  'car-horn': { file: 'car-horn.mp3', loop: { start: 0.11, end: 0.43, fade: 0.06, keepHead: true } },
+  'car-door-close': { file: 'car-door-close.mp3' },
+  // Улица (ListenTonyBoy, CC0): ровный гул города ±2 дБ, в начале 0,3 с нарастания.
+  'city-street': { file: 'city-street.mp3', loop: { start: 0.3, end: 22.3, fade: 0.5 } },
+  'diesel-air-horn': { file: 'diesel-air-horn.mp3' },
+  'air-brake-release': { file: 'air-brake-release.mp3' },
+  'impact-thud': { file: 'impact-thud.mp3' },
+  'impact-metal': { file: 'impact-metal.mp3' },
+} satisfies Record<string, SampleAsset>;
+
+export type SampleName = keyof typeof SOUND_SAMPLES;

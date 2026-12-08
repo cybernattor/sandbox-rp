@@ -1585,6 +1585,7 @@ export default function App() {
           onSoundMixChange={setSoundMix}
           showFps={showFps}
           isNight={isNight}
+          touchControls={isTouchDevice}
           onToggleMute={() => setIsMuted((current) => !current)}
           onVolumeChange={setVolume}
           onToggleFps={() => setShowFps((current) => !current)}

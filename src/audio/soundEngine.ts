@@ -2,7 +2,7 @@
 // там, где записи нет или она ещё не загрузилась. Чистая логика — в soundMath.ts.
 import {
   DEFAULT_SOUND_MIX, REVERSE_BEEP_LENGTH, SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, ambienceGain,
-  crashSample, engineSampleParams, makeLoopAfterHead, makeSeamlessLoop, scheduleReverseBeeps,
+  crashSample, engineSampleParams, GEAR_SHIFT_SECONDS, nextGear, makeLoopAfterHead, makeSeamlessLoop, scheduleReverseBeeps,
 } from './soundMath';
 import { SOUND_SAMPLES, SampleAsset, SampleName } from './soundAssets';
 import type { SoundEvent } from './soundEvents';
@@ -48,6 +48,9 @@ class SoundEngine {
   private engineSample: AudioBufferSourceNode | null = null;
   private engineSampleGain: GainNode | null = null;
   private engineSampleName: SampleName | null = null;
+  private engineSampleFilter: BiquadFilterNode | null = null;
+  private engineGear = 0;
+  private shiftUntil = 0;
   private audioSamples = new Map<SampleName, AudioBuffer>();
   /** Начало петли в буферах с сохранённой атакой (гудок); у остальных петля — весь буфер. */
   private loopStarts = new WeakMap<AudioBuffer, number>();
@@ -249,14 +252,25 @@ class SoundEngine {
         this.engineSample.loop = true; // буфер уже склеен в prepareSample
         this.engineSampleGain = this.ctx.createGain();
         this.engineSampleGain.gain.setValueAtTime(0, now);
-        this.engineSample.connect(this.engineSampleGain);
+        this.engineSampleFilter = this.ctx.createBiquadFilter();
+        this.engineSampleFilter.type = 'lowpass';
+        this.engineSampleFilter.frequency.setValueAtTime(1300, now);
+        this.engineSample.connect(this.engineSampleFilter);
+        this.engineSampleFilter.connect(this.engineSampleGain);
         this.engineSampleGain.connect(this.bus('engine'));
+        this.engineGear = 0;
+        this.shiftUntil = 0;
         this.engineSample.start(now);
         this.engineSampleName = sampleName;
       }
-      const { rate, gain } = engineSampleParams(engine, speedKmH, isThrottle);
-      this.engineSample.playbackRate.setTargetAtTime(rate, now, 0.18);
-      this.engineSampleGain?.gain.setTargetAtTime(gain, now, 0.15);
+      const gear = nextGear(engine, this.engineGear, speedKmH);
+      if (gear !== this.engineGear && Math.abs(speedKmH) > 1) this.shiftUntil = now + GEAR_SHIFT_SECONDS;
+      this.engineGear = gear;
+      const { rate, gain, cutoff } = engineSampleParams(engine, speedKmH, isThrottle, gear, now < this.shiftUntil);
+      // Тон реагирует быстро, иначе провал оборотов на переключении сглаживается в ноль.
+      this.engineSample.playbackRate.setTargetAtTime(rate, now, 0.1);
+      this.engineSampleGain?.gain.setTargetAtTime(gain, now, 0.08);
+      this.engineSampleFilter?.frequency.setTargetAtTime(cutoff, now, 0.12);
       return;
     }
     const isKamaz = engine === 'diesel';
@@ -304,6 +318,7 @@ class SoundEngine {
     setTimeout(() => { try { oldSample?.stop(); } catch (_) {} }, 400);
     this.engineSample = null;
     this.engineSampleGain = null;
+    this.engineSampleFilter = null;
     this.engineSampleName = null;
   }
 

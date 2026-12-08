@@ -142,25 +142,53 @@ export type EngineSoundKind = 'diesel' | 'petrol' | 'synth';
 /** Предел ускорения записи: дальше дизель превращается в «бурундука». */
 export const ENGINE_MAX_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number> = { diesel: 1.35, petrol: 1.7 };
 
+/** Холостой тон записи (скорость воспроизведения) каждого мотора. */
+export const ENGINE_IDLE_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number> = { diesel: 0.82, petrol: 0.9 };
+
 /**
- * Скорость воспроизведения и громкость записи мотора от скорости и газа.
- * Дизель — прежняя формула КАМАЗа. Бензиновый мотор на холостых тише,
- * раскручивается сильнее (легковушка набирает обороты выше), но не выше 1,7:
- * запись из салона, дальше она теряет узнаваемость.
+ * Предельная скорость (км/ч) в каждой передаче: КАМАЗ — шесть, легковушка — пять.
+ * Передача берётся по скорости: пока физика не знает про коробку, звук её изображает.
  */
-export function engineSampleParams(kind: Exclude<EngineSoundKind, 'synth'>, speedKmH: number, throttle: boolean) {
-  const speedRatio = Math.min(Math.abs(speedKmH) / 100, 1.5);
-  if (kind === 'diesel') {
-    return {
-      rate: Math.min(ENGINE_MAX_RATE.diesel, 0.82 + speedRatio * 0.2 + (throttle ? 0.16 : 0)),
-      gain: 0.12 + (throttle ? 0.035 : 0) + Math.min(speedRatio, 1) * 0.025,
-    };
-  }
+export const GEAR_TOPS: Record<Exclude<EngineSoundKind, 'synth'>, number[]> = {
+  diesel: [14, 28, 45, 65, 90, 130],
+  petrol: [35, 60, 90, 125, 170],
+};
+
+/** Вверх — на 92% предела передачи, вниз — когда скорость упала до 55% предела нижней. */
+export function nextGear(kind: Exclude<EngineSoundKind, 'synth'>, gear: number, speedKmH: number) {
+  const tops = GEAR_TOPS[kind];
+  const speed = Math.abs(speedKmH);
+  let next = Math.min(Math.max(gear, 0), tops.length - 1);
+  while (next < tops.length - 1 && speed > tops[next] * 0.92) next++;
+  while (next > 0 && speed < tops[next - 1] * 0.55) next--;
+  return next;
+}
+
+/**
+ * Звук мотора: тон, громкость и «открытость» (частота среза фильтра). Обороты
+ * считаются внутри передачи: растут с разгоном и падают при переключении, поэтому
+ * тон идёт пилой, а не одной линией. Газ открывает звук (фильтр шире, громче),
+ * отпущенная педаль глушит. На переключении гудит тише (shifting).
+ * Запись одна, холостого хода: это имитация нагрузки, не настоящий рёв под нагрузкой.
+ */
+export function engineSampleParams(
+  kind: Exclude<EngineSoundKind, 'synth'>, speedKmH: number, throttle: boolean, gear = nextGear(kind, 0, speedKmH), shifting = false,
+) {
+  const tops = GEAR_TOPS[kind];
+  const rpm = Math.min(1, Math.abs(speedKmH) / tops[Math.min(gear, tops.length - 1)]);
+  const idle = ENGINE_IDLE_RATE[kind];
+  const rate = Math.min(ENGINE_MAX_RATE[kind], idle + (ENGINE_MAX_RATE[kind] - idle) * rpm + (throttle ? 0.05 : 0));
+  const base = kind === 'diesel' ? 0.12 : 0.1;
+  const load = (throttle ? 0.04 : 0) + rpm * 0.03;
   return {
-    rate: Math.min(ENGINE_MAX_RATE.petrol, 0.9 + speedRatio * 0.45 + (throttle ? 0.15 : 0)),
-    gain: 0.1 + (throttle ? 0.04 : 0) + Math.min(speedRatio, 1) * 0.03,
+    rate,
+    gain: (base + load) * (shifting ? 0.3 : 1),
+    cutoff: (throttle ? 3200 : 1300) + rpm * 2500,
   };
 }
+
+/** Сколько секунд мотор «проваливается» при переключении передачи. */
+export const GEAR_SHIFT_SECONDS = 0.35;
 
 /** Удар от этой силы (0..1) — запись аварии, слабее — короткий удар кузова. */
 export const HEAVY_CRASH_FORCE = 0.5;

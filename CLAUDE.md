@@ -44,8 +44,8 @@
 - **Скрипт-симуляция вне игры** (`TrafficAI` + `PhysicsEngine` в цикле) обязана вызывать
   `traffic.updatePedestrians(...)` рядом с `updateTraffic`, как `App.tsx`. Без этого
   водители разбитых машин не возвращаются, и каждая авария выглядит вечной пробкой.
-  Пример: `repros/traffic-crash-recovery.repro.ts` (есть только в ветке
-  `test/npc-crash-recovery`, в `main` не влита, ветка может исчезнуть).
+  Пример и страховка: `repros/traffic-crash-recovery.repro.ts` (без этого вызова обломок
+  стоит 220 с, тест падает). Случайность трафика в нём зафиксирована зерном.
 
 ## Графика и карта
 - `staticScene.ts` — `StaticSceneBaker`: запекает карту мира (3600x3600) в холст. Базовый

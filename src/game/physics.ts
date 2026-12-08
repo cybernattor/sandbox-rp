@@ -15,7 +15,7 @@ import {
   slideTarget, steerRate, steeringLockAngle, stepSlideAngle,
 } from './vehicleDynamics';
 import { Building, CityMap, WORLD_SIZE } from './cityMap';
-import { sound } from '../audio/soundEngine';
+import type { SoundEvent, SoundEventSink } from '../audio/soundEvents';
 import { SpatialHash } from './spatialHash';
 import { sameGradeLevel } from './gradeSeparation';
 
@@ -125,6 +125,15 @@ function respondToWall(vehicle: VehicleInstance, contact: { x: number; y: number
 }
 
 export class PhysicsEngine {
+  /** Получатель событий звука (удары, поломки) с координатами; null — без звука. */
+  public onSound: SoundEventSink | null = null;
+  /** Сила визга шин игрока за последний шаг: 0 — тихо, 0.45 — жёсткий тормоз, 0.85 — занос. */
+  public playerSkid = 0;
+
+  private emitSound(event: SoundEvent) {
+    this.onSound?.(event);
+  }
+
   private previousVehiclePositions = new Map<string, { x: number; y: number }>();
   public skidMarks: SkidMark[] = [];
   public particles: Particle[] = [];
@@ -320,9 +329,9 @@ export class PhysicsEngine {
     const isSliding = isDrifting || Math.abs(vehicle.slideAngle ?? 0) > VISIBLE_SLIDE;
     if (isSliding || isHardBraking) {
       this.generateSkidMarks(vehicle, config.width, config.length);
-      sound.updateSkid(true, isSliding ? 0.85 : 0.45);
+      this.playerSkid = isSliding ? 0.85 : 0.45;
     } else {
-      sound.updateSkid(false);
+      this.playerSkid = 0;
     }
 
   }
@@ -609,7 +618,7 @@ export class PhysicsEngine {
               if (v2.isPlayer) v2.dazedTimer = Math.max(v2.dazedTimer || 0, Math.min(1.2, impactExcess * 0.09));
 
               this.emitSparks(v1.x + nx * (dist * 0.5), v1.y + ny * (dist * 0.5), 14);
-              sound.playCrash(Math.min(1.0, impactExcess / 8));
+              this.emitSound({ kind: 'impact', force: Math.min(1.0, impactExcess / 8), x: v1.x + nx * (dist * 0.5), y: v1.y + ny * (dist * 0.5) });
 
               onVehicleCrash?.(
                 {
@@ -700,7 +709,7 @@ export class PhysicsEngine {
               const dmg = Math.round((impactSpeed - 2.0) * 3.5);
               v1.health = Math.max(0, v1.health - dmg);
               this.emitSparks(v1.x, v1.y, 14);
-              sound.playCrash(Math.min(1.0, impactSpeed / 7));
+              this.emitSound({ kind: 'impact', force: Math.min(1.0, impactSpeed / 7), x: v1.x, y: v1.y });
 
               if (v1.isPlayer) v1.dazedTimer = Math.max(v1.dazedTimer || 0, Math.min(1.0, (impactSpeed - 2.0) * 0.07));
               // A serious solo crash also leaves an NPC driver beside the
@@ -746,20 +755,20 @@ export class PhysicsEngine {
 
             if (prop.type === 'crate' || prop.type === 'fence') {
               this.emitWoodSplinters(prop.x, prop.y, 28);
-              sound.playCrateBreak();
+              this.emitSound({ kind: 'wood_break', x: prop.x, y: prop.y });
             } else if (prop.type === 'hydrant') {
               this.emitWaterFountain(prop.x, prop.y);
-              sound.playHydrantSplash();
+              this.emitSound({ kind: 'hydrant', x: prop.x, y: prop.y });
             } else if (prop.type === 'lamp_pole') {
               this.emitSparks(prop.x, prop.y, 35);
-              sound.playCrash(0.8);
+              this.emitSound({ kind: 'impact', force: 0.8, x: prop.x, y: prop.y });
             } else if (prop.type === 'barrel') {
               this.emitDamageSmoke({ ...v1, x: prop.x, y: prop.y }, true);
               this.emitDebris(prop.x, prop.y, '#0284c7', 20);
-              sound.playCrash(0.9);
+              this.emitSound({ kind: 'impact', force: 0.9, x: prop.x, y: prop.y });
             } else if (prop.type === 'cone' || prop.type === 'trash_can') {
               this.emitDebris(prop.x, prop.y, '#f97316', 15);
-              sound.playCrateBreak();
+              this.emitSound({ kind: 'wood_break', x: prop.x, y: prop.y });
             }
           }
 
@@ -858,7 +867,7 @@ export class PhysicsEngine {
           onPedestrianHit?.(ped, v1, impactSpeed);
 
           this.emitDebris(ped.x, ped.y, ped.shirtColor, 8);
-          sound.playCrash(0.35);
+          this.emitSound({ kind: 'impact', force: 0.35, x: ped.x, y: ped.y });
         }
       }
     }

@@ -168,8 +168,9 @@ export class MultiplayerClient {
         }
       };
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (this.ws !== socket) return;
+        console.info(`WebSocket закрыт: code=${event.code} reason="${event.reason}" clean=${event.wasClean}`);
         this.ws = null;
         this.remotePlayers.clear();
         this.buffers.clear();
@@ -437,6 +438,17 @@ export class MultiplayerClient {
     isSiren: boolean;
     speechText?: string;
   }) {
+    // Запоминаем, где игрок сейчас, даже пока сокет оборван: после реконнекта
+    // join просит эту точку, а не исходный спавн (иначе после сна сервера
+    // или сворачивания вкладки машину выбрасывает в депо).
+    this.spawnRequest = {
+      x: state.x,
+      y: state.y,
+      angle: state.angle,
+      vehicleType: state.vehicleType,
+      vehicleColor: state.vehicleColor,
+    };
+
     if (this.status !== 'connected' || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
       return;
     }

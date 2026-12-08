@@ -20,6 +20,7 @@ import { MissionManager } from './game/missions';
 import type { PixiGameRenderer } from './game/pixiRenderer';
 import { MultiplayerClient } from './network/multiplayerClient';
 import { sound } from './audio/soundEngine';
+import { createAirBrakeState, DEFAULT_SOUND_MIX, distanceVolume, eventAudibility, SoundMix, stepAirBrake } from './audio/soundMath';
 import { HUD } from './components/HUD';
 import { MainMenu } from './components/MainMenu';
 import { stepZoom, wheelZoomStep } from './game/cameraZoom';
@@ -54,6 +55,10 @@ const REMOTE_HORN_MAX_DIST = 900;
 const REMOTE_HORN_BASE_VOLUME = 0.28;
 const REMOTE_SIREN_MAX_DIST = 1400;
 const REMOTE_SIREN_BASE_VOLUME = 0.18;
+
+/** Звуковой профиль по типу машины; неизвестный тип (чужой клиент) звучит легковушкой. */
+const soundProfileOf = (type: string | undefined) =>
+  (VEHICLE_CONFIGS[type as VehicleCategory] ?? VEHICLE_CONFIGS.sedan).sound;
 
 // How long a chat/join/leave toast stays on screen before it auto-dismisses.
 const FEED_EVENT_TTL_MS = 6000;
@@ -173,6 +178,17 @@ export default function App() {
   const askToRotate = useAskToRotate(isTouchDevice);
   const inVehicleStateRef = useRef<boolean>(true);
 
+  // События звука из физики: громкость по расстоянию от игрока (или от
+  // пешехода, если игрок вышел), чтобы удар NPC вдалеке не звучал как свой.
+  useEffect(() => {
+    const physics = physicsRef.current;
+    physics.onSound = (event) => {
+      const listener = inVehicleStateRef.current ? playerVehicleRef.current : playerCharRef.current;
+      sound.playEvent(event, eventAudibility(Math.hypot(event.x - listener.x, event.y - listener.y)));
+    };
+    return () => { physics.onSound = null; };
+  }, [physicsRef]);
+
   // Start screen: the game keeps simulating behind it (nice moving-city
   // backdrop, and it means nothing needs restructuring to pause/resume), but
   // keyboard/touch input stays gated until the player presses Play.
@@ -190,7 +206,7 @@ export default function App() {
 
   // Input states
   const keysRef = useRef<{ [key: string]: boolean }>({});
-  const airBrakeWasPressedRef = useRef(false);
+  const airBrakeRef = useRef(createAirBrakeState());
   // Analog steering from the touch wheel: -1..1 while held, null when the
   // wheel isn't being touched (steering then falls back to the A/D keys).
   const steerAxisRef = useRef<number | null>(null);
@@ -209,6 +225,7 @@ export default function App() {
   const [isNight, setIsNight] = useState<boolean>(preferencesRef.current.isNight);
   const [isMuted, setIsMuted] = useState<boolean>(preferencesRef.current.muted);
   const [volume, setVolume] = useState<number>(preferencesRef.current.volume ?? 1);
+  const [soundMix, setSoundMix] = useState<SoundMix>(preferencesRef.current.soundMix ?? DEFAULT_SOUND_MIX);
   const [zoom, setZoom] = useState<number>(preferencesRef.current.zoom);
   // The render loop reads these through refs. Putting them in the effect's
   // dependency list would tear down the WebGL renderer - and re-upload the
@@ -290,9 +307,11 @@ export default function App() {
   useEffect(() => {
     sound.setMuted(isMuted);
     sound.setVolume(volume);
+    sound.setMix(soundMix);
     saveUserPreferences({
       muted: isMuted,
       volume,
+      soundMix,
       zoom,
       isNight,
       showFps,
@@ -301,7 +320,25 @@ export default function App() {
       vehicleType: playerVehicleRef.current.type,
       vehicleColor: playerVehicleRef.current.color,
     });
-  }, [isMuted, volume, zoom, isNight, showFps, playerName, mpRoomId]);
+  }, [isMuted, volume, soundMix, zoom, isNight, showFps, playerName, mpRoomId]);
+
+  // Back to the start screen. The multiplayer effect below depends on
+  // gameStarted, so the sandbox room is left by its cleanup. Career money
+  // stays in memory (it is not saved anywhere yet), so nothing is lost until
+  // the tab is closed.
+  const exitToMainMenu = useCallback(() => {
+    setShowPauseMenu(false);
+    setShowFullMap(false);
+    setShowGarage(false);
+    setShowMissions(false);
+    setShowMultiplayer(false);
+    setShowChat(false);
+    setShowControlSettings(false);
+    // The world keeps simulating behind the start screen: don't leave the
+    // player's car rolling into traffic.
+    playerVehicleRef.current.speed = 0;
+    setGameStarted(false);
+  }, []);
 
   // Initialize Multiplayer Client — deferred until Play is pressed, so
   // sitting on the start screen doesn't spawn the player into the room for
@@ -550,7 +587,7 @@ export default function App() {
         }
       } else if (e.code === 'KeyH') {
         playerVehicleRef.current.isHonking = true;
-        sound.startHorn(playerVehicleRef.current.type.startsWith('kamaz'));
+        sound.startHorn(soundProfileOf(playerVehicleRef.current.type).horn);
       } else if (e.code === 'Minus') {
         setZoom((prev) => stepZoom(prev, -1));
       } else if (e.code === 'Equal') {
@@ -578,20 +615,29 @@ export default function App() {
     };
 
     const handleWindowBlur = () => clearActiveInputs();
+    // Свёрнутая вкладка или приложение: кадры встают, а зацикленный мотор
+    // продолжал бы гудеть на последней громкости.
     const handleVisibilityChange = () => {
       if (document.hidden) clearActiveInputs();
+      sound.setPageHidden(document.hidden);
     };
+    const handlePageHide = () => sound.setPageHidden(true);
+    const handlePageShow = () => sound.setPageHidden(document.hidden);
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleWindowBlur);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleWindowBlur);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
     };
   }, []);
 
@@ -774,8 +820,7 @@ export default function App() {
       // Career pauses under fullscreen menus: nothing moves until they close.
       if (simulationPausedRef.current) {
         if (!wasPaused) {
-          sound.stopEngine();
-          sound.updateSkid(false);
+          sound.silenceGameplay();
           wasPaused = true;
         }
         animationFrameId = requestAnimationFrame(loop);
@@ -830,11 +875,12 @@ export default function App() {
 
         // Synchronize engine sound pitch
         const isThrottle = pedals.throttle;
-        const isKamaz = v.type.startsWith('kamaz');
+        const soundProfile = soundProfileOf(v.type);
         const isBraking = pedals.brake;
-        if (isKamaz && isBraking && !airBrakeWasPressedRef.current) sound.playAirBrake();
-        airBrakeWasPressedRef.current = isBraking;
-        sound.updateEngine(Math.round(v.speed * 3.6), isThrottle, isKamaz);
+        if (stepAirBrake(airBrakeRef.current, isBraking, v.speed, delta) && soundProfile.airBrake) sound.playAirBrake();
+        sound.updateEngine(Math.round(v.speed * 3.6), isThrottle, soundProfile.engine);
+        sound.updateSkid(physicsRef.current.playerSkid > 0, physicsRef.current.playerSkid);
+        sound.updateReverseBeep(gameStartedRef.current && soundProfile.reverseBeep && v.isReversing);
       } else {
         physicsRef.current.updatePlayerCharacter(
           char,
@@ -854,9 +900,14 @@ export default function App() {
         constrainGroundToGradeStructures(cityMapRef.current.gradeStructures, walkerBody, 8, 8);
         char.x = walkerBody.x;
         char.y = walkerBody.y;
-        airBrakeWasPressedRef.current = false;
+        stepAirBrake(airBrakeRef.current, false, 0, delta);
+        // Вышел из машины на заносе: раньше визг шин так и продолжал звучать.
+        sound.updateSkid(false);
+        sound.updateReverseBeep(false);
         sound.stopEngine();
       }
+      // Фон улицы только в игре: цикл крутится и под главным меню.
+      sound.updateAmbience(gameStartedRef.current, isNightRef.current, isCar);
 
       const playerPos = isCar ? { x: v.x, y: v.y } : { x: char.x, y: char.y };
       const simulationStarted = performance.now();
@@ -1034,14 +1085,10 @@ export default function App() {
       const listenerY = isCar ? v.y : char.y;
       interpolatedRemotePlayers.forEach((p) => {
         const dist = Math.hypot(p.x - listenerX, p.y - listenerY);
-        const isKamaz = p.vehicleType?.startsWith('kamaz') ?? false;
+        const hornVolume = distanceVolume(dist, REMOTE_HORN_MAX_DIST, REMOTE_HORN_BASE_VOLUME);
+        sound.updateRemoteHorn(p.id, p.isHonking && p.inVehicle, soundProfileOf(p.vehicleType).horn, hornVolume);
 
-        const hornFalloff = Math.max(0, 1 - dist / REMOTE_HORN_MAX_DIST);
-        const hornVolume = REMOTE_HORN_BASE_VOLUME * hornFalloff * hornFalloff;
-        sound.updateRemoteHorn(p.id, p.isHonking && p.inVehicle, isKamaz, hornVolume);
-
-        const sirenFalloff = Math.max(0, 1 - dist / REMOTE_SIREN_MAX_DIST);
-        const sirenVolume = REMOTE_SIREN_BASE_VOLUME * sirenFalloff * sirenFalloff;
+        const sirenVolume = distanceVolume(dist, REMOTE_SIREN_MAX_DIST, REMOTE_SIREN_BASE_VOLUME);
         sound.updateRemoteSiren(p.id, p.isSiren && p.inVehicle, sirenVolume);
       });
 
@@ -1138,6 +1185,7 @@ export default function App() {
     saveUserPreferences({
       muted: isMuted,
       volume,
+      soundMix,
       zoom,
       isNight,
       showFps,
@@ -1195,7 +1243,7 @@ export default function App() {
       keysRef.current[code] = active;
       if (action === 'horn') {
         playerVehicleRef.current.isHonking = active;
-        if (active) sound.startHorn(playerVehicleRef.current.type.startsWith('kamaz'));
+        if (active) sound.startHorn(soundProfileOf(playerVehicleRef.current.type).horn);
         else sound.stopHorn();
       }
     }
@@ -1255,6 +1303,8 @@ export default function App() {
           isTouchDevice={isTouchDevice}
           isMuted={isMuted}
           volume={volume}
+          soundMix={soundMix}
+          onSoundMixChange={setSoundMix}
           onToggleMute={() => setIsMuted((current) => !current)}
             onVolumeChange={setVolume}
             showFps={showFps}
@@ -1329,6 +1379,7 @@ export default function App() {
             onSendChat={(text) => multiplayerRef.current?.sendChat(text)}
             onClose={() => setShowChat(false)}
             onOpenNetworkSettings={() => { setShowChat(false); setShowMultiplayer(true); }}
+            isTouchDevice={isTouchDevice}
           />
         ) : null}
       />
@@ -1429,6 +1480,8 @@ export default function App() {
           multiplayer={MODE_RULES[gameMode].multiplayer}
           isMuted={isMuted}
           volume={volume}
+          soundMix={soundMix}
+          onSoundMixChange={setSoundMix}
           showFps={showFps}
           isNight={isNight}
           onToggleMute={() => setIsMuted((current) => !current)}
@@ -1438,6 +1491,7 @@ export default function App() {
           onOpenControlSettings={() => { setShowPauseMenu(false); setShowControlSettings(true); }}
           onSelectTab={openMenuTab}
           onClose={() => setShowPauseMenu(false)}
+          onExitToMenu={exitToMainMenu}
         />
       )}
     </div>

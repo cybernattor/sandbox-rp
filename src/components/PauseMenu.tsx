@@ -1,7 +1,9 @@
-import React, { useEffect, useRef } from 'react';
-import { Gauge, Moon, Play, SlidersHorizontal, Sun, Volume2, VolumeX } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Gauge, LogOut, Moon, Play, SlidersHorizontal, Sun, Volume2, VolumeX } from 'lucide-react';
 import { MenuTab, MenuTabBar } from './MenuTabBar';
 import { KeyHints } from './MenuPage';
+import { SoundMix } from '../audio/soundMath';
+import { SoundMixSliders } from './SoundMixSliders';
 
 // Esc menu: same fullscreen shell and top tabs as the map (M), so the two
 // read as pages of one menu. The game stays visible, dimmed, behind it.
@@ -14,6 +16,8 @@ interface PauseMenuProps {
   multiplayer: boolean;
   isMuted: boolean;
   volume: number;
+  soundMix: SoundMix;
+  onSoundMixChange: (mix: SoundMix) => void;
   showFps: boolean;
   isNight: boolean;
   onToggleMute: () => void;
@@ -23,17 +27,22 @@ interface PauseMenuProps {
   onOpenControlSettings: () => void;
   onSelectTab: (tab: MenuTab) => void;
   onClose: () => void;
+  /** Back to the start screen (mode choice); the sandbox room is left. */
+  onExitToMenu: () => void;
 }
 
 const ROW = 'flex w-full items-center gap-3 border-l-2 px-4 py-3 text-left text-sm font-bold uppercase tracking-widest transition-colors';
 const ROW_IDLE = 'border-transparent text-slate-300 hover:border-cyan-400 hover:bg-white/5 hover:text-white';
 
 export const PauseMenu: React.FC<PauseMenuProps> = ({
-  modeTitle, paused, economy, multiplayer, isMuted, volume, showFps, isNight,
-  onToggleMute, onVolumeChange, onToggleFps, onToggleDayNight, onOpenControlSettings, onSelectTab, onClose,
+  modeTitle, paused, economy, multiplayer, isMuted, volume, soundMix, showFps, isNight,
+  onToggleMute, onVolumeChange, onSoundMixChange, onToggleFps, onToggleDayNight, onOpenControlSettings, onSelectTab, onClose, onExitToMenu,
 }) => {
   const resumeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { resumeRef.current?.focus(); }, []);
+  // Громкость по шинам свёрнута: на телефоне в горизонтали три лишние строки
+  // выталкивали «В главное меню» за край экрана.
+  const [showMix, setShowMix] = useState(false);
 
   return (
     <div
@@ -52,7 +61,10 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
         closeLabel="Закрыть меню"
       />
 
-      <div className="flex h-full flex-col justify-center px-4 pb-16 pt-20 sm:px-16">
+      {/* Прокрутка между вкладками и подсказками, как в MenuPage: на телефоне
+          в горизонтали центрированный блок раньше заезжал под вкладки. */}
+      <div className="absolute inset-x-0 bottom-10 top-16 overflow-y-auto px-4 sm:px-16 pointer-coarse:bottom-0">
+        <div className="flex min-h-full flex-col justify-center py-4">
         <div className="w-full max-w-sm">
           <h2 id="pause-menu-title" className="font-display text-3xl font-bold uppercase tracking-widest text-white">
             {paused ? 'Пауза' : 'Меню'}
@@ -102,8 +114,35 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
                 aria-label="Громкость"
                 className="w-28 accent-cyan-400"
               />
+              <button
+                id="btn-pause-sound-mix"
+                onClick={() => setShowMix((current) => !current)}
+                aria-expanded={showMix}
+                aria-controls="pause-sound-mix"
+                aria-label="Громкость мотора, эффектов и интерфейса"
+                className="rounded p-0.5 hover:text-white"
+              >
+                <ChevronDown className={`h-4 w-4 transition-transform ${showMix ? 'rotate-180' : ''}`} />
+              </button>
             </div>
+            {showMix && (
+              <div id="pause-sound-mix">
+                <SoundMixSliders
+                  mix={soundMix}
+                  onChange={onSoundMixChange}
+                  idPrefix="pause-mix"
+                  className="pb-2 pl-11 pr-4"
+                  labelClassName="w-36 whitespace-nowrap text-xs font-bold uppercase tracking-widest text-slate-400"
+                />
+              </div>
+            )}
+            <button id="btn-pause-exit" onClick={onExitToMenu} className={`${ROW} ${ROW_IDLE} mt-3 hover:border-rose-400`}>
+              <LogOut className="h-4 w-4" />
+              <span className="flex-1 whitespace-nowrap">В главное меню</span>
+              {multiplayer && <span className="text-xs text-slate-400">выход из комнаты</span>}
+            </button>
           </div>
+        </div>
         </div>
       </div>
 

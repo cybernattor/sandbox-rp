@@ -1,10 +1,13 @@
 import { CAMERA_MAX_ZOOM, CAMERA_MIN_ZOOM } from './cameraZoom';
+import { DEFAULT_SOUND_MIX, normalizeSoundMix, SoundMix } from '../audio/soundMath';
 
 export const USER_PREFERENCES_STORAGE_KEY = 'kamaz-city-simulator.preferences.v1';
 
 export interface UserPreferences {
   muted: boolean;
   volume?: number;
+  /** Громкость мотора, эффектов и интерфейса (0..1) поверх общей volume. */
+  soundMix?: SoundMix;
   showFps?: boolean;
   zoom: number;
   isNight: boolean;
@@ -14,7 +17,7 @@ export interface UserPreferences {
   vehicleColor?: string;
 }
 
-const DEFAULT_PREFERENCES: UserPreferences = { muted: false, volume: 1, showFps: true, zoom: 1, isNight: false };
+const DEFAULT_PREFERENCES: UserPreferences = { muted: false, volume: 1, soundMix: DEFAULT_SOUND_MIX, showFps: true, zoom: 1, isNight: false };
 
 function getStorage(): Storage | null {
   try {
@@ -43,6 +46,7 @@ export function loadUserPreferences(): UserPreferences {
     return {
       muted: typeof muted === 'boolean' ? muted : DEFAULT_PREFERENCES.muted,
       volume,
+      soundMix: normalizeSoundMix(savedValue.soundMix),
       showFps: typeof savedValue.showFps === 'boolean' ? savedValue.showFps : DEFAULT_PREFERENCES.showFps,
       zoom,
       isNight: typeof savedValue.isNight === 'boolean' ? savedValue.isNight : DEFAULT_PREFERENCES.isNight,

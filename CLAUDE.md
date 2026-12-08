@@ -93,6 +93,11 @@
 - Всё, что зависит от режима, решается через `MODE_RULES`, а не отдельными `if`.
 - **Не менять** ключ localStorage `kamaz-city-simulator.preferences.v1`
   (`src/game/userPreferences.ts`): у игроков сбросятся настройки.
+- **Сохранения Карьеры** (`careerSave.ts`, `saveStorage.ts`, `careerSession.ts`): ключи
+  `sandbox-rp.saves.v1.<slot>` и `.bak`, тоже не менять. Любое изменение `CareerData` =
+  новый `CAREER_SCHEMA` и шаг в `MIGRATIONS`, иначе игроки потеряют прогресс. Песочница не
+  пишет (`MODE_RULES.persistence`). Проект собирается без `strict`: `ok: true | false` в
+  результатах TS не сужает, причину читать через `'reason' in result`.
 - Деньги и репутация живут на клиенте, поэтому Карьера офлайн. Не подключать
   мультиплеер к экономике без серверной проверки.
 - `render.yaml` — единственный источник настроек Render (Blueprint): команды,

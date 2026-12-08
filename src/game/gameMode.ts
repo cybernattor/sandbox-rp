@@ -17,11 +17,13 @@ export interface ModeRules {
   multiplayer: boolean;
   /** Fullscreen menu pages (Esc, map, missions, garage) stop the world. A shared room cannot pause. */
   pauseInMenu: boolean;
+  /** Progress (money, level, car, position) is saved on this device. Nothing to save without an economy. */
+  persistence: boolean;
 }
 
 export const MODE_RULES: Record<GameMode, ModeRules> = {
-  career: { economy: true, pedestrianPenalty: true, multiplayer: false, pauseInMenu: true },
-  sandbox: { economy: false, pedestrianPenalty: false, multiplayer: true, pauseInMenu: false },
+  career: { economy: true, pedestrianPenalty: true, multiplayer: false, pauseInMenu: true, persistence: true },
+  sandbox: { economy: false, pedestrianPenalty: false, multiplayer: true, pauseInMenu: false, persistence: false },
 };
 
 export const MODE_LABELS: Record<GameMode, { title: string; blurb: string }> = {

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SOUND_CREDITS_URL, SOUND_SAMPLES } from '../src/audio/soundAssets';
 import type { SampleAsset } from '../src/audio/soundAssets';
-import { ENGINE_MAX_RATE, engineSampleParams, makeLoopAfterHead } from '../src/audio/soundMath';
+import { ENGINE_IDLE_RATE, ENGINE_MAX_RATE, engineSampleParams, GEAR_TOPS, makeLoopAfterHead, nextGear } from '../src/audio/soundMath';
 
 const fail = (message: string): never => { throw new Error(message); };
 const audioDir = join(dirname(fileURLToPath(import.meta.url)), '../public/audio');
@@ -49,23 +49,37 @@ for (const [, file] of sources.matchAll(/^\| `([^`]+)`/gm)) {
   if (raw <= maxStep) fail('исходный участок уже бесшовный: тест ничего не проверяет');
 }
 
-/** Дизель — прежняя формула КАМАЗа; оба мотора растут со скоростью и упираются в предел. */
+/** Мотор с коробкой: тон растёт в передаче и падает при переключении, предел не превышен. */
 {
-  const diesel = engineSampleParams('diesel', 50, true);
-  if (Math.abs(diesel.rate - Math.min(1.35, 0.82 + 0.5 * 0.2 + 0.16)) > 1e-9) fail(`дизель на 50 км/ч: ${diesel.rate}`);
   for (const kind of ['diesel', 'petrol'] as const) {
-    let last = 0;
-    for (let kmh = 0; kmh <= 250; kmh += 10) {
-      const { rate, gain } = engineSampleParams(kind, kmh, true);
-      if (rate < last) fail(`${kind}: тон падает на ${kmh} км/ч`);
+    let gear = 0;
+    let last = engineSampleParams(kind, 0, true, 0).rate;
+    let drops = 0;
+    for (let kmh = 0; kmh <= 250; kmh += 1) {
+      const next = nextGear(kind, gear, kmh);
+      const { rate, gain, cutoff } = engineSampleParams(kind, kmh, true, next);
+      if (next < gear) fail(`${kind}: на разгоне передача упала на ${kmh} км/ч`);
+      if (next > gear && !(rate < last)) fail(`${kind}: переключение на ${kmh} км/ч не сбросило тон (${last} -> ${rate})`);
+      if (next > gear) drops++;
+      if (next === gear && rate < last - 1e-9) fail(`${kind}: тон падает внутри передачи на ${kmh} км/ч`);
       if (rate > ENGINE_MAX_RATE[kind]) fail(`${kind}: тон ${rate} выше предела`);
-      if (!(gain > 0 && gain < 0.25)) fail(`${kind}: громкость ${gain}`);
+      if (!(gain > 0 && gain < 0.25) || !(cutoff > 500)) fail(`${kind}: громкость ${gain}, срез ${cutoff}`);
+      gear = next;
       last = rate;
     }
-    if (engineSampleParams(kind, 40, true).gain <= engineSampleParams(kind, 40, false).gain) fail(`${kind}: газ не громче`);
+    if (drops !== GEAR_TOPS[kind].length - 1) fail(`${kind}: переключений ${drops}, ждали ${GEAR_TOPS[kind].length - 1}`);
+    if (engineSampleParams(kind, 40, true, 2).gain <= engineSampleParams(kind, 40, false, 2).gain) fail(`${kind}: газ не громче`);
+    if (engineSampleParams(kind, 40, true, 2).cutoff <= engineSampleParams(kind, 40, false, 2).cutoff) fail(`${kind}: газ не открывает звук`);
+    if (!(engineSampleParams(kind, 40, true, 2, true).gain < engineSampleParams(kind, 40, true, 2).gain * 0.5)) fail(`${kind}: на переключении мотор не проваливается`);
+    // Гистерезис: у границы передача не дребезжит туда-сюда.
+    const edge = GEAR_TOPS[kind][0] * 0.92;
+    const up = nextGear(kind, 0, edge + 1);
+    if (nextGear(kind, up, edge - 1) !== up) fail(`${kind}: передача дребезжит у границы`);
+    // Торможение до остановки возвращает первую передачу.
+    if (nextGear(kind, GEAR_TOPS[kind].length - 1, 0) !== 0) fail(`${kind}: после остановки не первая передача`);
   }
-  if (engineSampleParams('petrol', 120, true).rate <= engineSampleParams('diesel', 120, true).rate) {
-    fail('легковушка на скорости раскручивается не выше грузовика');
+  if (engineSampleParams('petrol', 120, true, nextGear('petrol', 0, 120)).rate <= ENGINE_IDLE_RATE.petrol + 0.3) {
+    fail('легковушка на скорости почти не раскручивается');
   }
 }
 

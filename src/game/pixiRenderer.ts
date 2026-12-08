@@ -102,6 +102,14 @@ const createSteeringWheelLayer = (layer: Container) => {
 export class PixiGameRenderer {
   public cameraX = 1200;
   public cameraY = 1200;
+
+  /** После телепорта (загрузка сохранения): камера сразу на игроке, без пролёта над картой. */
+  public snapCamera(x: number, y: number) {
+    this.cameraX = x;
+    this.cameraY = y;
+    this.lookAheadX = 0;
+    this.lookAheadY = 0;
+  }
   private lookAheadX = 0;
   private lookAheadY = 0;
   public zoom = 1;

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { GameMode, MODE_LABELS } from '../game/gameMode';
-import { Truck, Users, Gamepad2, Wrench, Briefcase, Moon, Volume2, VolumeX, Settings, RotateCw, Github, Scale, UserRound, Play, Music } from 'lucide-react';
+import type { LoadResult } from '../game/saveStorage';
+import { Truck, Users, Gamepad2, Wrench, Briefcase, Moon, Volume2, VolumeX, Settings, RotateCw, Github, Scale, UserRound, Play, Music, Download, Upload } from 'lucide-react';
 import { SoundMix } from '../audio/soundMath';
 import { SoundMixSliders } from './SoundMixSliders';
 import { SOUND_CREDITS_URL } from '../audio/soundAssets';
@@ -19,7 +20,14 @@ interface MainMenuProps {
   onPlayerNameChange: (name: string) => void;
   gameMode: GameMode;
   onGameModeChange: (mode: GameMode) => void;
-  onPlay: () => void;
+  /** Что лежит в ячейке сохранения Карьеры. */
+  saveInfo: LoadResult;
+  /** Скачивает файл сохранения; возвращает сообщение для игрока. */
+  onExportSave: () => string;
+  /** Загружает файл сохранения; возвращает сообщение для игрока. */
+  onImportSave: (text: string) => string;
+  /** continue — с места сохранения, new — с начала (в Песочнице всегда new). */
+  onPlay: (choice: 'continue' | 'new') => void;
 }
 
 const TIPS_DESKTOP = [
@@ -77,12 +85,30 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onPlayerNameChange,
   gameMode,
   onGameModeChange,
+  saveInfo,
+  onExportSave,
+  onImportSave,
   onPlay,
 }) => {
   const isPortrait = useIsPortrait();
   const tips = isTouchDevice ? TIPS_TOUCH : TIPS_DESKTOP;
   const [tipIndex, setTipIndex] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  // «Новая игра» затирает прогресс: нужно второе нажатие.
+  const [confirmNew, setConfirmNew] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
+  const careerMode = gameMode === 'career';
+  const resumable = careerMode && saveInfo.status === 'ok';
+  const blocked = careerMode && (saveInfo.status === 'corrupt' || saveInfo.status === 'too-new');
+
+  useEffect(() => {
+    setConfirmNew(false);
+    setSaveMessage('');
+  }, [gameMode]);
+  // Подтверждение «Новой игры» не переживает смену сохранения; сообщение — переживает (оно о ней же).
+  useEffect(() => {
+    setConfirmNew(false);
+  }, [saveInfo]);
 
   useEffect(() => {
     const id = setInterval(() => setTipIndex((i) => (i + 1) % tips.length), 4000);
@@ -92,9 +118,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   return (
     <div
       id="main-menu-overlay"
-      className="absolute inset-0 z-[150] flex items-center justify-center bg-slate-950/97 backdrop-blur-sm p-4 select-none"
+      className="absolute inset-0 z-[150] flex overflow-y-auto bg-slate-950/97 backdrop-blur-sm p-4 select-none"
     >
-      <div className="w-full max-w-md flex flex-col items-center text-center gap-5 lg:max-w-6xl lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-x-10 lg:gap-y-6">
+      {/* m-auto вместо items-center: по центру, пока помещается; выше экрана (телефон в горизонтали) начинается сверху и прокручивается */}
+      <div className="m-auto w-full max-w-md flex flex-col items-center text-center gap-5 lg:max-w-6xl lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-x-10 lg:gap-y-6">
         {/* Orientation nudge: the wheel/pedals layout needs a wide, short
             viewport. A firm suggestion beats letting the player discover a
             cramped control layout mid-drive. Not a hard gate — some tablets
@@ -182,21 +209,100 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           />
         </div>
 
-        {/* Play button */}
-        <button
-          id="btn-play"
-          type="button"
-          onClick={(e) => {
-            // Ignore script-dispatched clicks (el.click(), dispatchEvent);
-            // real taps and browser automation (Playwright/Puppeteer) are
-            // trusted and start the game on the first try.
-            if (!e.nativeEvent.isTrusted) return;
-            onPlay();
-          }}
-          className="w-full max-w-xs min-h-14 flex items-center justify-center gap-2 text-lg font-extrabold rounded-2xl shadow-2xl transition-all touch-manipulation cursor-pointer bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black active:scale-95 lg:col-start-2 lg:row-start-2 lg:justify-self-center"
-        >
-          <Play className="h-4 w-4 fill-current" aria-hidden="true" /> Играть
-        </button>
+        {/* Play button: в Карьере при сохранении — «Продолжить» и «Новая игра» */}
+        <div className="w-full max-w-xs flex flex-col items-stretch gap-2 lg:col-start-2 lg:row-start-2 lg:justify-self-center">
+          {blocked && (
+            <p id="save-warning" role="alert" className="rounded-xl border border-amber-500/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+              {saveInfo.status === 'too-new'
+                ? 'Сохранение создано более новой версией игры. Обновите страницу или начните заново: старое останется в резервной копии.'
+                : 'Сохранение повреждено, и копии нет. Можно начать заново или загрузить файл сохранения.'}
+            </p>
+          )}
+          {!blocked && (
+            <button
+              id="btn-play"
+              type="button"
+              onClick={(e) => {
+                // Ignore script-dispatched clicks (el.click(), dispatchEvent);
+                // real taps and browser automation (Playwright/Puppeteer) are
+                // trusted and start the game on the first try.
+                if (!e.nativeEvent.isTrusted) return;
+                onPlay(resumable ? 'continue' : 'new');
+              }}
+              className="w-full min-h-14 flex items-center justify-center gap-2 text-lg font-extrabold rounded-2xl shadow-2xl transition-all touch-manipulation cursor-pointer bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black active:scale-95"
+            >
+              <Play className="h-4 w-4 fill-current" aria-hidden="true" /> {resumable ? 'Продолжить' : 'Играть'}
+            </button>
+          )}
+          {resumable && saveInfo.status === 'ok' && (
+            <p id="save-summary" className="text-xs text-slate-400">
+              Ур. {saveInfo.save.data.level} · {Math.round(saveInfo.save.data.money).toLocaleString('ru-RU')} ₽ · {new Date(saveInfo.save.updatedAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+              {saveInfo.fromBackup ? ' · из резервной копии' : ''}
+            </p>
+          )}
+          {careerMode && saveInfo.status !== 'none' && (confirmNew ? (
+            <div role="group" aria-label="Подтверждение новой игры" className="flex flex-col gap-2 rounded-xl border border-red-500/40 bg-red-950/30 p-3 text-xs text-red-100">
+              <span>Прогресс будет заменён новой игрой. Продолжить?</span>
+              <div className="flex gap-2">
+                <button
+                  id="btn-new-game-confirm"
+                  type="button"
+                  onClick={(e) => { if (e.nativeEvent.isTrusted) onPlay('new'); }}
+                  className="min-h-11 flex-1 rounded-lg bg-red-600 px-3 font-bold text-white hover:bg-red-500 touch-manipulation"
+                >
+                  Да, начать заново
+                </button>
+                <button
+                  id="btn-new-game-cancel"
+                  type="button"
+                  onClick={() => setConfirmNew(false)}
+                  className="min-h-11 flex-1 rounded-lg border border-slate-600 px-3 font-bold text-slate-200 hover:bg-slate-800 touch-manipulation"
+                >
+                  Отмена
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              id="btn-new-game"
+              type="button"
+              onClick={() => setConfirmNew(true)}
+              className="min-h-11 rounded-xl border border-slate-700 bg-slate-900/80 px-4 text-sm font-bold text-slate-200 transition hover:border-red-400 hover:text-red-200 touch-manipulation"
+            >
+              Новая игра
+            </button>
+          ))}
+          {careerMode && (
+            <div className="flex items-center justify-center gap-2 text-xs">
+              <button
+                id="btn-save-export"
+                type="button"
+                disabled={saveInfo.status !== 'ok'}
+                onClick={() => setSaveMessage(onExportSave())}
+                className="flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 px-3 text-slate-300 transition hover:border-cyan-500 hover:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 touch-manipulation"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" /> Скачать сохранение
+              </button>
+              <label className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 px-3 text-slate-300 transition hover:border-cyan-500 hover:text-cyan-300 focus-within:outline focus-within:outline-2 focus-within:outline-cyan-400 touch-manipulation">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" /> Загрузить
+                <input
+                  id="input-save-import"
+                  type="file"
+                  accept="application/json,.json"
+                  className="sr-only"
+                  onChange={async (event) => {
+                    const input = event.currentTarget;
+                    const file = input.files?.[0];
+                    input.value = ''; // тот же файл можно выбрать снова
+                    if (!file) return;
+                    setSaveMessage(file.size > 100_000 ? 'Файл слишком большой для сохранения' : onImportSave(await file.text()));
+                  }}
+                />
+              </label>
+            </div>
+          )}
+          {saveMessage && <p id="save-message" role="status" className="text-xs text-cyan-200">{saveMessage}</p>}
+        </div>
 
         {/* Rotating tip */}
         <div

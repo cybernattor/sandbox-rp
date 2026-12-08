@@ -41,6 +41,8 @@ import { VirtualControls } from './components/VirtualControls';
 import { repairCost } from './game/repair';
 import { findEnterableVehicle, findExitSpot } from './game/vehicleEntry';
 import { DEPOT_START } from './game/spawn';
+import { CareerSaveSession, importMessage, writeFailureMessage } from './game/careerSession';
+import type { LoadResult } from './game/saveStorage';
 import { VEHICLE_CONFIGS } from './game/vehicleConfigs';
 import { resolveKeyboardPedals } from './game/vehicleDynamics';
 import { reverseBeepOn } from './audio/soundMath';
@@ -63,6 +65,8 @@ const soundProfileOf = (type: string | undefined) =>
 
 // How long a chat/join/leave toast stays on screen before it auto-dismisses.
 const FEED_EVENT_TTL_MS = 6000;
+/** Как часто Карьера сохраняется сама, если не случилось события. */
+const AUTOSAVE_MS = 15000;
 // Messages from other players are what the feed exists for, so they stay
 // longer than join/leave notices.
 const FEED_CHAT_TTL_MS = 12000;
@@ -132,6 +136,9 @@ export default function App() {
   const physicsRef = useLazyRef<PhysicsEngine>(() => new PhysicsEngine());
   const trafficRef = useLazyRef<TrafficAI>(() => new TrafficAI(cityMapRef.current));
   const missionsRef = useLazyRef<MissionManager>(() => new MissionManager());
+  // Прогресс Карьеры на этом устройстве; что лежит в ячейке — для кнопок главного меню.
+  const careerSaveRef = useLazyRef<CareerSaveSession>(() => new CareerSaveSession());
+  const [saveInfo, setSaveInfo] = useState<LoadResult>(() => careerSaveRef.current.peek());
   const rendererRef = useRef<PixiGameRenderer | null>(null);
   const multiplayerRef = useRef<MultiplayerClient | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
@@ -323,11 +330,24 @@ export default function App() {
     });
   }, [isMuted, volume, soundMix, zoom, isNight, showFps, playerName, mpRoomId]);
 
+  // Сохраняет Карьеру (деньги, уровень, машина, позиция). Зовётся по событиям
+  // (задание, ремонт, штраф, гараж), при сворачивании вкладки, выходе в меню и
+  // раз в AUTOSAVE_MS. Песочница ничего не пишет: решает MODE_RULES.
+  const persistCareer = useCallback(() => {
+    if (!gameStartedRef.current || !MODE_RULES[gameModeRef.current].persistence) return;
+    const failed = careerSaveRef.current.persist(playerCharRef.current, playerVehicleRef.current);
+    if (failed && !failed.ok) {
+      pushFeedEvent({ type: 'notice', playerId: 'system', name: 'Сохранение', text: writeFailureMessage(failed.reason) });
+    }
+  }, [pushFeedEvent]);
+
   // Back to the start screen. The multiplayer effect below depends on
-  // gameStarted, so the sandbox room is left by its cleanup. Career money
-  // stays in memory (it is not saved anywhere yet), so nothing is lost until
-  // the tab is closed.
+  // gameStarted, so the sandbox room is left by its cleanup. Career progress
+  // is saved first, so the start screen offers "Продолжить".
   const exitToMainMenu = useCallback(() => {
+    persistCareer();
+    careerSaveRef.current.stop();
+    setSaveInfo(careerSaveRef.current.peek());
     setShowPauseMenu(false);
     setShowFullMap(false);
     setShowGarage(false);
@@ -339,7 +359,14 @@ export default function App() {
     // player's car rolling into traffic.
     playerVehicleRef.current.speed = 0;
     setGameStarted(false);
-  }, []);
+  }, [persistCareer]);
+
+  // Страховочное автосохранение: события ловят главное, но вкладку может убить и между ними.
+  useEffect(() => {
+    if (!gameStarted || !MODE_RULES[gameMode].persistence) return;
+    const id = setInterval(persistCareer, AUTOSAVE_MS);
+    return () => clearInterval(id);
+  }, [gameStarted, gameMode, persistCareer]);
 
   // Initialize Multiplayer Client — deferred until Play is pressed, so
   // sitting on the start screen doesn't spawn the player into the room for
@@ -619,10 +646,16 @@ export default function App() {
     // Свёрнутая вкладка или приложение: кадры встают, а зацикленный мотор
     // продолжал бы гудеть на последней громкости.
     const handleVisibilityChange = () => {
-      if (document.hidden) clearActiveInputs();
+      if (document.hidden) {
+        clearActiveInputs();
+        persistCareer(); // Андроид выгружает вкладку без предупреждения: пишем, пока она уходит в фон
+      }
       sound.setPageHidden(document.hidden);
     };
-    const handlePageHide = () => sound.setPageHidden(true);
+    const handlePageHide = () => {
+      persistCareer();
+      sound.setPageHidden(true);
+    };
     const handlePageShow = () => sound.setPageHidden(document.hidden);
 
     window.addEventListener('keydown', handleKeyDown);
@@ -713,7 +746,8 @@ export default function App() {
     if (!free) char.money -= bill;
     vehicle.health = vehicle.maxHealth;
     sound.playReward();
-  }, []);
+    persistCareer();
+  }, [persistCareer]);
 
   // Day/Night toggle
   const toggleDayNight = useCallback(() => {
@@ -967,6 +1001,7 @@ export default function App() {
             name: 'Штраф',
             text: `Сбит пешеход: штраф ${penalty.fine.toLocaleString('ru-RU')} ₽, репутация ${Math.round(charState.reputation)}/${MAX_REPUTATION}`,
           });
+          persistCareer();
         }
         );
 
@@ -1027,6 +1062,7 @@ export default function App() {
         }
         setActiveMission(null);
         setTargetPoi(null);
+        persistCareer();
         }
 
       // Auto-repair at Workshop
@@ -1173,6 +1209,66 @@ export default function App() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // «Играть» / «Продолжить» / «Новая игра». false — игру начинать нельзя
+  // (выбранное сохранение пропало): меню обновится и подскажет, что делать.
+  const startGame = (choice: 'continue' | 'new'): boolean => {
+    sound.init();
+    gameModeRef.current = gameMode;
+    const session = careerSaveRef.current;
+    if (MODE_RULES[gameMode].persistence) {
+      const char = playerCharRef.current;
+      const vehicle = playerVehicleRef.current;
+      if (choice === 'continue') {
+        // Если «Продолжить» не вышло, «Новую игру» не начинаем: она затёрла бы то, что там лежит.
+        const resumed = session.continueSave(char, vehicle, cityMapRef.current);
+        if (!resumed.ok) {
+          setSaveInfo(session.peek());
+          return false;
+        }
+        if (resumed.fromBackup) {
+          pushFeedEvent({ type: 'notice', playerId: 'system', name: 'Сохранение', text: 'Основная запись была повреждена: прогресс восстановлен из резервной копии' });
+        }
+      } else {
+        const started = session.startNew(char, vehicle, cityMapRef.current);
+        if (!started.ok) {
+          pushFeedEvent({ type: 'notice', playerId: 'system', name: 'Сохранение', text: writeFailureMessage(started.reason) });
+        }
+      }
+      // Идущее задание не сохраняется: после загрузки игрок стоит у машины без рейса.
+      missionsRef.current.cancelActive();
+      setActiveMission(null);
+      setTargetPoi(null);
+      inVehicleStateRef.current = true;
+      setInVehicle(true);
+      rendererRef.current?.snapCamera(vehicle.x, vehicle.y);
+    } else {
+      session.stop();
+    }
+    setGameStarted(true);
+    return true;
+  };
+
+  // Экспорт сохранения в файл: браузер может стереть localStorage, а файл переносится на другое устройство.
+  const exportCareerSave = (): string => {
+    const file = careerSaveRef.current.exportFile();
+    if (!file) return 'Нечего сохранять: Карьера ещё не начата';
+    const url = URL.createObjectURL(new Blob([file.text], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return `Файл сохранения: ${file.filename}`;
+  };
+
+  const importCareerSave = (text: string): string => {
+    const result = careerSaveRef.current.importFile(text);
+    setSaveInfo(careerSaveRef.current.peek());
+    return importMessage(result);
+  };
+
   // Handle Select Vehicle from Garage
   const handleSelectGarageVehicle = (type: VehicleCategory, color: string) => {
     sound.playDoor();
@@ -1198,6 +1294,7 @@ export default function App() {
       vehicleColor: color,
     });
     setInVehicle(true);
+    persistCareer();
   };
 
   // Handle Start Mission
@@ -1316,10 +1413,11 @@ export default function App() {
             onPlayerNameChange={setPlayerName}
           gameMode={gameMode}
           onGameModeChange={setGameMode}
-          onPlay={() => {
-            sound.init();
-            gameModeRef.current = gameMode;
-            setGameStarted(true);
+          saveInfo={saveInfo}
+          onExportSave={exportCareerSave}
+          onImportSave={importCareerSave}
+          onPlay={(choice) => {
+            if (!startGame(choice)) return;
             // Телефону сразу пробуем закрепить горизонталь (жест «Играть» это разрешает).
             if (isTouchDevice) void lockLandscape(document, screen);
           }}

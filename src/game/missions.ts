@@ -9,6 +9,13 @@ export class MissionManager {
     this.initMissions();
   }
 
+  /** Бросает идущее задание: после загрузки сохранения рейс не продолжается (он не сохраняется). */
+  public cancelActive() {
+    if (this.activeMission && this.activeMission.status === 'active') this.activeMission.status = 'available';
+    this.activeMission = null;
+    this.missionStage = 'pickup';
+  }
+
   public initMissions() {
     this.missions = [
       {

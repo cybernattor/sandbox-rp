@@ -9,11 +9,23 @@ import { TrafficAI } from '../src/game/trafficAI';
  * never walk back and every wreck looks permanent.
  */
 const DELTA = 1 / 30;
+// Трафик и пешеходы берут случайность из Math.random: без зерна самое долгое
+// ожидание прыгало от 21 до 45 с между запусками. Зерно как в эталоне траекторий.
+const SEED = Number(process.env.CRASH_SEED ?? 1);
+
+function seededRandom(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) % 4294967296;
+    return state / 4294967296;
+  };
+}
 const SECONDS = 240;
 const WRECK_CLEAR_LIMIT = 40;
 const QUEUE_LIMIT = 90;
 
 function main() {
+  Math.random = seededRandom(SEED);
   const cityMap = new CityMap();
   const traffic = new TrafficAI(cityMap);
   const physics = new PhysicsEngine();

@@ -1,6 +1,9 @@
 // Звук игры на Web Audio API: записи из public/audio (см. SOURCES.md) и синтез
 // там, где записи нет или она ещё не загрузилась. Чистая логика — в soundMath.ts.
-import { DEFAULT_SOUND_MIX, SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, engineSampleParams, makeLoopAfterHead, makeSeamlessLoop } from './soundMath';
+import {
+  DEFAULT_SOUND_MIX, REVERSE_BEEP_LENGTH, SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, ambienceGain,
+  engineSampleParams, makeLoopAfterHead, makeSeamlessLoop, scheduleReverseBeeps,
+} from './soundMath';
 import { SOUND_SAMPLES, SampleAsset, SampleName } from './soundAssets';
 import type { SoundEvent } from './soundEvents';
 import type { VehicleSoundProfile } from '../types';
@@ -58,6 +61,10 @@ class SoundEngine {
   private hornGain: GainNode | null = null;
   private hornSample: AudioBufferSourceNode | null = null;
   private hornSampleGain: GainNode | null = null;
+
+  private ambienceSource: AudioBufferSourceNode | null = null;
+  private ambienceGainNode: GainNode | null = null;
+  private nextReverseBeep: number | null = null;
 
   private skidSource: AudioBufferSourceNode | null = null;
   private skidGain: GainNode | null = null;
@@ -305,6 +312,59 @@ class SoundEngine {
       this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
     }
     if (this.engineSample && this.ctx) this.fadeOutEngineSample(this.ctx.currentTime);
+  }
+
+  /** Пауза Карьеры: глушит мотор, шины, писк заднего хода и фон улицы. */
+  public silenceGameplay() {
+    this.stopEngine();
+    this.updateSkid(false);
+    this.updateReverseBeep(false);
+    this.updateAmbience(false, false, false);
+  }
+
+  /**
+   * Фон улицы: петля записи на своей шине. Играет, пока идёт игра; ночью и из
+   * кабины тише. Узел создаётся один раз и дальше только меняет громкость.
+   */
+  public updateAmbience(active: boolean, isNight: boolean, inVehicle: boolean) {
+    if (!this.ctx || !this.masterGain) return;
+    const target = ambienceGain(active, isNight, inVehicle);
+    if (!this.ambienceSource) {
+      if (target === 0 || !this.audioSamples.has('city-street')) return;
+      const sound = this.playSample('city-street', 0, 1, Math.random() * 10, undefined, this.bus('ambience'), true);
+      if (!sound) return;
+      this.ambienceSource = sound.source;
+      this.ambienceGainNode = sound.gain;
+    }
+    // Постоянная 0,6 с: фон наплывает и уходит, а не включается рывком.
+    this.ambienceGainNode?.gain.setTargetAtTime(target, this.ctx.currentTime, 0.6);
+  }
+
+  /**
+   * Писк заднего хода у грузовиков и автобуса: синус около 1,1 кГц, ритм
+   * планируется заранее, чтобы не дрожать вместе с кадрами. Уже стоящий в
+   * очереди писк доигрывает после выключения заднего хода, как у настоящего.
+   */
+  public updateReverseBeep(active: boolean) {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const { starts, nextAt } = scheduleReverseBeeps(this.nextReverseBeep, now, active && !this.isMuted, 0.15);
+    this.nextReverseBeep = nextAt;
+    for (const start of starts) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1120, start);
+      // Короткие склоны: прямоугольный обрыв синуса щёлкает.
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(0.045, start + 0.012);
+      gain.gain.setValueAtTime(0.045, start + REVERSE_BEEP_LENGTH - 0.02);
+      gain.gain.linearRampToValueAtTime(0, start + REVERSE_BEEP_LENGTH);
+      osc.connect(gain);
+      gain.connect(this.bus('effects'));
+      osc.start(start);
+      osc.stop(start + REVERSE_BEEP_LENGTH + 0.02);
+    }
   }
 
   // KAMAZ Air Brake Release Hiss

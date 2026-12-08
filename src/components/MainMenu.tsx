@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { GameMode, MODE_LABELS } from '../game/gameMode';
-import { Truck, Users, Gamepad2, Wrench, Briefcase, Moon, Volume2, VolumeX, Settings, RotateCw, Github, Scale, UserRound, Play } from 'lucide-react';
+import { Truck, Users, Gamepad2, Wrench, Briefcase, Moon, Volume2, VolumeX, Settings, RotateCw, Github, Scale, UserRound, Play, Music } from 'lucide-react';
 import { SoundMix } from '../audio/soundMath';
 import { SoundMixSliders } from './SoundMixSliders';
+import { SOUND_CREDITS_URL } from '../audio/soundAssets';
 
 interface MainMenuProps {
   isTouchDevice: boolean;
@@ -223,6 +224,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/80">
             <Scale className="w-3.5 h-3.5 text-amber-400" /> Лицензия GPL-3.0
           </span>
+          <a
+            id="link-sound-credits"
+            href={SOUND_CREDITS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/80 transition hover:border-cyan-500 hover:text-cyan-300"
+          >
+            <Music className="w-3.5 h-3.5 text-cyan-400" /> Авторы звуков
+          </a>
         </div>
       </div>
 

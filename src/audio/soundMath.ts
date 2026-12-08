@@ -101,10 +101,10 @@ export function eventAudibility(dist: number): number {
 }
 
 /** Шины громкости: у каждой свой регулятор в настройках, все идут в общую громкость. */
-export type SoundBus = 'engine' | 'effects' | 'interface';
+export type SoundBus = 'engine' | 'effects' | 'ambience' | 'interface';
 export type SoundMix = Record<SoundBus, number>;
-export const SOUND_BUSES: readonly SoundBus[] = ['engine', 'effects', 'interface'];
-export const DEFAULT_SOUND_MIX: SoundMix = { engine: 1, effects: 1, interface: 1 };
+export const SOUND_BUSES: readonly SoundBus[] = ['engine', 'effects', 'ambience', 'interface'];
+export const DEFAULT_SOUND_MIX: SoundMix = { engine: 1, effects: 1, ambience: 1, interface: 1 };
 
 /** Сохранённая смесь из настроек: недостающее и мусор — по умолчанию, значения в 0..1. */
 export function normalizeSoundMix(value: unknown): SoundMix {
@@ -160,4 +160,36 @@ export function engineSampleParams(kind: Exclude<EngineSoundKind, 'synth'>, spee
     rate: Math.min(ENGINE_MAX_RATE.petrol, 0.9 + speedRatio * 0.45 + (throttle ? 0.15 : 0)),
     gain: 0.1 + (throttle ? 0.04 : 0) + Math.min(speedRatio, 1) * 0.03,
   };
+}
+
+/** Громкость фона улицы днём; ночью город тише, из кабины слышно глуше. */
+export const AMBIENCE_DAY_GAIN = 0.16;
+export const AMBIENCE_NIGHT_FACTOR = 0.5;
+export const AMBIENCE_CABIN_FACTOR = 0.7;
+
+/** Громкость фона улицы: 0, пока игра не идёт (меню, пауза Карьеры). */
+export function ambienceGain(active: boolean, isNight: boolean, inVehicle: boolean): number {
+  if (!active) return 0;
+  return AMBIENCE_DAY_GAIN * (isNight ? AMBIENCE_NIGHT_FACTOR : 1) * (inVehicle ? AMBIENCE_CABIN_FACTOR : 1);
+}
+
+/** Писк заднего хода: сигнал REVERSE_BEEP_LENGTH секунд раз в REVERSE_BEEP_PERIOD. */
+export const REVERSE_BEEP_PERIOD = 0.9;
+export const REVERSE_BEEP_LENGTH = 0.45;
+
+/**
+ * Какие писки пора поставить в очередь Web Audio. Звук планируется заранее
+ * (lookahead), иначе ритм дрожит вместе с кадрами. nextAt — время следующего
+ * писка или null, если задний ход только что включили: тогда писк сразу.
+ * Возвращает моменты новых писков и новое nextAt (null, если задний ход выключен).
+ */
+export function scheduleReverseBeeps(nextAt: number | null, now: number, active: boolean, lookahead: number) {
+  if (!active) return { starts: [] as number[], nextAt: null };
+  let next = nextAt === null || nextAt < now ? now : nextAt;
+  const starts: number[] = [];
+  while (next < now + lookahead) {
+    starts.push(next);
+    next += REVERSE_BEEP_PERIOD;
+  }
+  return { starts, nextAt: next };
 }

@@ -3,6 +3,12 @@
 // файлами и SOURCES.md. Громкость файлов при кодировании подогнана к прежним
 // звукам (участок петли того же уровня), поэтому усиления в soundEngine не менялись.
 
+/**
+ * Авторы записей и лицензии. Ссылка стоит в главном меню: CC BY-SA
+ * (impact-metal) требует указать автора там, где пользователь видит игру.
+ */
+export const SOUND_CREDITS_URL = 'https://github.com/cybernattor/sandbox-rp/blob/main/public/audio/SOURCES.md';
+
 /** Как зациклить запись: участок [start, end) секунд, шов сглаживается на fade секунд. */
 export interface SampleLoop {
   start: number;
@@ -30,10 +36,12 @@ export const SOUND_SAMPLES = {
   // Гудок легковушки (DeVern, CC0): атака 0,11 с, дальше ровный тон крутится, пока держат.
   'car-horn': { file: 'car-horn.mp3', loop: { start: 0.11, end: 0.43, fade: 0.06, keepHead: true } },
   'car-door-close': { file: 'car-door-close.mp3' },
-  'diesel-air-horn': { file: 'diesel-air-horn.ogg' },
-  'air-brake-release': { file: 'air-brake-release.ogg' },
-  'impact-thud': { file: 'impact-thud.ogg' },
-  'impact-metal': { file: 'impact-metal.ogg' },
+  // Улица (ListenTonyBoy, CC0): ровный гул города ±2 дБ, в начале 0,3 с нарастания.
+  'city-street': { file: 'city-street.mp3', loop: { start: 0.3, end: 22.3, fade: 0.5 } },
+  'diesel-air-horn': { file: 'diesel-air-horn.mp3' },
+  'air-brake-release': { file: 'air-brake-release.mp3' },
+  'impact-thud': { file: 'impact-thud.mp3' },
+  'impact-metal': { file: 'impact-metal.mp3' },
 } satisfies Record<string, SampleAsset>;
 
 export type SampleName = keyof typeof SOUND_SAMPLES;

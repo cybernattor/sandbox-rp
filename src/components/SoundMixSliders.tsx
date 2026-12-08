@@ -1,12 +1,13 @@
 import React from 'react';
 import { SOUND_BUSES, SoundBus, SoundMix } from '../audio/soundMath';
 
-// Громкость по шинам: мотор, эффекты, интерфейс. Общая громкость и кнопка
+// Громкость по шинам: мотор, эффекты, фон улицы, интерфейс. Общая громкость и кнопка
 // «без звука» остаются в меню отдельно: это множители поверх неё.
 
 const LABELS: Record<SoundBus, string> = {
   engine: 'Мотор',
   effects: 'Эффекты',
+  ambience: 'Окружение',
   interface: 'Интерфейс',
 };
 

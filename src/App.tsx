@@ -820,8 +820,7 @@ export default function App() {
       // Career pauses under fullscreen menus: nothing moves until they close.
       if (simulationPausedRef.current) {
         if (!wasPaused) {
-          sound.stopEngine();
-          sound.updateSkid(false);
+          sound.silenceGameplay();
           wasPaused = true;
         }
         animationFrameId = requestAnimationFrame(loop);
@@ -881,6 +880,7 @@ export default function App() {
         if (stepAirBrake(airBrakeRef.current, isBraking, v.speed, delta) && soundProfile.airBrake) sound.playAirBrake();
         sound.updateEngine(Math.round(v.speed * 3.6), isThrottle, soundProfile.engine);
         sound.updateSkid(physicsRef.current.playerSkid > 0, physicsRef.current.playerSkid);
+        sound.updateReverseBeep(gameStartedRef.current && soundProfile.reverseBeep && v.isReversing);
       } else {
         physicsRef.current.updatePlayerCharacter(
           char,
@@ -903,8 +903,11 @@ export default function App() {
         stepAirBrake(airBrakeRef.current, false, 0, delta);
         // Вышел из машины на заносе: раньше визг шин так и продолжал звучать.
         sound.updateSkid(false);
+        sound.updateReverseBeep(false);
         sound.stopEngine();
       }
+      // Фон улицы только в игре: цикл крутится и под главным меню.
+      sound.updateAmbience(gameStartedRef.current, isNightRef.current, isCar);
 
       const playerPos = isCar ? { x: v.x, y: v.y } : { x: char.x, y: char.y };
       const simulationStarted = performance.now();

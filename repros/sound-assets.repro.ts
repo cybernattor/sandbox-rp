@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SOUND_SAMPLES } from '../src/audio/soundAssets';
+import { SOUND_CREDITS_URL, SOUND_SAMPLES } from '../src/audio/soundAssets';
 import type { SampleAsset } from '../src/audio/soundAssets';
 import { ENGINE_MAX_RATE, engineSampleParams, makeLoopAfterHead } from '../src/audio/soundMath';
 
@@ -68,5 +68,15 @@ for (const [, file] of sources.matchAll(/^\| `([^`]+)`/gm)) {
     fail('легковушка на скорости раскручивается не выше грузовика');
   }
 }
+
+/** Только MP3: Ogg не играет Safari на iPhone старше iOS 17. */
+for (const [name, asset] of assets) {
+  if (!asset.file.endsWith('.mp3')) fail(`${name}: ${asset.file} не MP3, на старых iPhone не заиграет`);
+}
+
+/** CC BY-SA требует автора в игре: ссылка из главного меню ведёт на этот SOURCES.md. */
+if (!SOUND_CREDITS_URL.endsWith('/blob/main/public/audio/SOURCES.md')) fail(`ссылка на авторов звуков ведёт не на SOURCES.md: ${SOUND_CREDITS_URL}`);
+const mainMenu = readFileSync(join(audioDir, '../../src/components/MainMenu.tsx'), 'utf8');
+if (!mainMenu.includes('href={SOUND_CREDITS_URL}')) fail('в главном меню нет ссылки на авторов звуков');
 
 console.log('sound assets ok');

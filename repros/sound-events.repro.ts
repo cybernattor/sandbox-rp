@@ -5,7 +5,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SoundEvent } from '../src/audio/soundEvents';
-import { EVENT_FULL_DISTANCE, EVENT_MAX_DISTANCE, eventAudibility } from '../src/audio/soundMath';
+import {
+  AMBIENCE_DAY_GAIN, EVENT_FULL_DISTANCE, EVENT_MAX_DISTANCE, REVERSE_BEEP_LENGTH, REVERSE_BEEP_PERIOD,
+  ambienceGain, eventAudibility, scheduleReverseBeeps,
+} from '../src/audio/soundMath';
 import type { Building } from '../src/game/cityMap';
 import { PhysicsEngine } from '../src/game/physics';
 import { VEHICLE_CONFIGS } from '../src/game/vehicleConfigs';
@@ -74,13 +77,44 @@ for (let d = 0; d < EVENT_MAX_DISTANCE; d += 25) {
   if (physics.playerSkid !== 0) fail('визг шин не стих после торможения');
 }
 
-/** Профили: пневмо только у КАМАЗов; дизель у них и автобуса, синтез у спорткара, у остальных бензин. */
+/**
+ * Профили: пневмо только у КАМАЗов; дизель у них и автобуса, синтез у спорткара,
+ * у остальных бензин; писк заднего хода у грузовиков и автобуса.
+ */
 for (const [type, config] of Object.entries(VEHICLE_CONFIGS) as Array<[VehicleCategory, typeof VEHICLE_CONFIGS[VehicleCategory]]>) {
   const truck = type.startsWith('kamaz');
   const engine = truck || type === 'bus' ? 'diesel' : type === 'sports' ? 'synth' : 'petrol';
-  if ((config.sound.horn === 'air') !== truck || config.sound.airBrake !== truck || config.sound.engine !== engine) {
+  if ((config.sound.horn === 'air') !== truck || config.sound.airBrake !== truck || config.sound.engine !== engine
+    || config.sound.reverseBeep !== (truck || type === 'bus')) {
     fail(`${type}: звуковой профиль ${JSON.stringify(config.sound)}, ожидался мотор ${engine}`);
   }
+}
+
+/** Писк заднего хода: первый сразу, дальше ровно раз в период, без дублей между кадрами. */
+{
+  let nextAt: number | null = null;
+  const starts: number[] = [];
+  for (let frame = 0; frame <= 180; frame += 1) {
+    const now = 10 + frame / 60;
+    const step = scheduleReverseBeeps(nextAt, now, frame < 150, 0.15);
+    nextAt = step.nextAt;
+    starts.push(...step.starts);
+  }
+  if (starts[0] !== 10) fail('задний ход включили, а первый писк не сразу');
+  for (let i = 1; i < starts.length; i += 1) {
+    if (Math.abs(starts[i] - starts[i - 1] - REVERSE_BEEP_PERIOD) > 1e-9) fail(`писки ${i - 1} и ${i} не через период: ${starts}`);
+  }
+  // Задний ход до 12,48 с, очередь на 0,15 с вперёд (до 12,63): писки в 10; 10,9; 11,8.
+  if (starts.length !== 3 || nextAt !== null) fail(`за 2,5 с заднего хода ${starts.length} писков, после выключения очередь ${nextAt}`);
+  if (REVERSE_BEEP_LENGTH >= REVERSE_BEEP_PERIOD) fail('писк длиннее периода: сливается в сплошной тон');
+}
+
+/** Фон улицы: молчит вне игры, ночью и из кабины тише, но не пропадает. */
+if (ambienceGain(false, false, false) !== 0) fail('фон улицы играет вне игры');
+if (ambienceGain(true, false, false) !== AMBIENCE_DAY_GAIN) fail('днём на улице фон не в полную силу');
+const nightCabin = ambienceGain(true, true, true);
+if (!(nightCabin > 0 && nightCabin < ambienceGain(true, true, false) && ambienceGain(true, true, false) < AMBIENCE_DAY_GAIN)) {
+  fail('ночью или в кабине фон не тише дневного');
 }
 
 /** Симуляция не тянет Web Audio: звук знает только App.tsx. */

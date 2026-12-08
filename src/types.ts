@@ -19,6 +19,8 @@ export interface VehicleSoundProfile {
   horn: 'air' | 'car';
   /** Шипение пневмотормоза при остановке и отпускании тормоза. */
   airBrake: boolean;
+  /** Писк при движении задним ходом (грузовики и автобус). */
+  reverseBeep: boolean;
 }
 
 export interface VehicleConfig {

@@ -1,11 +1,11 @@
 import { VehicleCategory, VehicleConfig, VehicleSoundProfile } from '../types';
 
-const TRUCK_SOUND: VehicleSoundProfile = { engine: 'diesel', horn: 'air', airBrake: true };
-const CAR_SOUND: VehicleSoundProfile = { engine: 'petrol', horn: 'car', airBrake: false };
+const TRUCK_SOUND: VehicleSoundProfile = { engine: 'diesel', horn: 'air', airBrake: true, reverseBeep: true };
+const CAR_SOUND: VehicleSoundProfile = { engine: 'petrol', horn: 'car', airBrake: false, reverseBeep: false };
 // Запись дизеля — это и есть автобус; гудок и тормоза пока легковые.
-const BUS_SOUND: VehicleSoundProfile = { engine: 'diesel', horn: 'car', airBrake: false };
+const BUS_SOUND: VehicleSoundProfile = { engine: 'diesel', horn: 'car', airBrake: false, reverseBeep: true };
 // Спорткару подходящей записи не нашлось (07.12.2026): остаётся синтез.
-const SPORT_SOUND: VehicleSoundProfile = { engine: 'synth', horn: 'car', airBrake: false };
+const SPORT_SOUND: VehicleSoundProfile = { engine: 'synth', horn: 'car', airBrake: false, reverseBeep: false };
 
 // Internal vehicle speed is measured in world units per simulation tick.
 // Configured top speeds and acceleration values use km/h-based units.

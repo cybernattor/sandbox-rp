@@ -7,11 +7,12 @@ import { fileURLToPath } from 'node:url';
 import type { SoundEvent } from '../src/audio/soundEvents';
 import {
   AMBIENCE_DAY_GAIN, EVENT_FULL_DISTANCE, EVENT_MAX_DISTANCE, REVERSE_BEEP_LENGTH, REVERSE_BEEP_PERIOD,
-  ambienceGain, eventAudibility, reverseBeepOn, scheduleReverseBeeps,
+  HEAVY_CRASH_FORCE, ambienceGain, crashSample, eventAudibility, reverseBeepOn, scheduleReverseBeeps,
 } from '../src/audio/soundMath';
 import { resolveKeyboardPedals } from '../src/game/vehicleDynamics';
 import type { Building } from '../src/game/cityMap';
 import { PhysicsEngine } from '../src/game/physics';
+import { SOUND_SAMPLES } from '../src/audio/soundAssets';
 import { VEHICLE_CONFIGS } from '../src/game/vehicleConfigs';
 import type { DestructibleObject, VehicleCategory, VehicleInstance } from '../src/types';
 
@@ -120,6 +121,20 @@ for (const [type, config] of Object.entries(VEHICLE_CONFIGS) as Array<[VehicleCa
   if (!reverseBeepOn(truck, resolveKeyboardPedals(0, false, true, false).reverse)) fail('задний ход включён на месте без писка');
   if (reverseBeepOn(truck, resolveKeyboardPedals(5, false, true, false).reverse)) fail('тормоз на ходу вперёд пищит как задний ход');
   if (reverseBeepOn(VEHICLE_CONFIGS.sedan.sound, backing.reverse)) fail('у седана писк заднего хода');
+}
+
+/**
+ * Удар: сильный — запись аварии, слабый (сбитый пешеход 0,35) — короткий удар
+ * кузова. Хвост аварии короче у слабых ударов и не длиннее самой записи.
+ */
+{
+  if (crashSample(0.35).name !== 'crash-light' || crashSample(0.2).name !== 'crash-light') fail('слабый удар звучит аварией');
+  if (crashSample(HEAVY_CRASH_FORCE).name !== 'crash-heavy' || crashSample(0.9).name !== 'crash-heavy') fail('сильный удар звучит кланком');
+  if (!(crashSample(HEAVY_CRASH_FORCE).duration < crashSample(1).duration)) fail('хвост аварии не короче у слабого удара');
+  if (crashSample(5).duration > 2.75) fail('удар длиннее записи аварии (2,75 с)');
+  for (const force of [0.1, 0.5, 1]) {
+    if (!(crashSample(force).name in SOUND_SAMPLES)) fail(`запись удара ${crashSample(force).name} не в списке звуков`);
+  }
 }
 
 /** Фон улицы: молчит вне игры, ночью и из кабины тише, но не пропадает. */

@@ -4,8 +4,8 @@
 // звукам (участок петли того же уровня), поэтому усиления в soundEngine не менялись.
 
 /**
- * Авторы записей и лицензии. Ссылка стоит в главном меню: CC BY-SA
- * (impact-metal) требует указать автора там, где пользователь видит игру.
+ * Авторы записей и лицензии, ссылка в главном меню. Сейчас все записи CC0 или
+ * общественное достояние, но запись под CC BY / CC BY-SA потребует автора в игре.
  */
 export const SOUND_CREDITS_URL = 'https://github.com/cybernattor/sandbox-rp/blob/main/public/audio/SOURCES.md';
 
@@ -40,8 +40,10 @@ export const SOUND_SAMPLES = {
   'city-street': { file: 'city-street.mp3', loop: { start: 0.3, end: 22.3, fade: 0.5 } },
   'diesel-air-horn': { file: 'diesel-air-horn.mp3' },
   'air-brake-release': { file: 'air-brake-release.mp3' },
-  'impact-thud': { file: 'impact-thud.mp3' },
-  'impact-metal': { file: 'impact-metal.mp3' },
+  // Авария снаружи (PauliusI, CC0): сам удар с хрустом и обломками, 2,75 с.
+  'crash-heavy': { file: 'crash-heavy.mp3' },
+  // Удар кузова (qubodup, CC0): короткий «кланк» для касаний и мелких ударов.
+  'crash-light': { file: 'crash-light.mp3' },
 } satisfies Record<string, SampleAsset>;
 
 export type SampleName = keyof typeof SOUND_SAMPLES;

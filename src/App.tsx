@@ -43,6 +43,7 @@ import { findEnterableVehicle, findExitSpot } from './game/vehicleEntry';
 import { DEPOT_START } from './game/spawn';
 import { VEHICLE_CONFIGS } from './game/vehicleConfigs';
 import { resolveKeyboardPedals } from './game/vehicleDynamics';
+import { reverseBeepOn } from './audio/soundMath';
 import { FixedStepAccumulator } from './game/fixedStep';
 import { PoseInterpolator } from './game/renderInterpolation';
 import { randomDriverName } from './game/nameGenerator';
@@ -880,7 +881,9 @@ export default function App() {
         if (stepAirBrake(airBrakeRef.current, isBraking, v.speed, delta) && soundProfile.airBrake) sound.playAirBrake();
         sound.updateEngine(Math.round(v.speed * 3.6), isThrottle, soundProfile.engine);
         sound.updateSkid(physicsRef.current.playerSkid > 0, physicsRef.current.playerSkid);
-        sound.updateReverseBeep(gameStartedRef.current && soundProfile.reverseBeep && v.isReversing);
+        // Пищит от включённого заднего хода, а не от движения назад: откат после
+        // удара или по инерции без педали молчит.
+        sound.updateReverseBeep(gameStartedRef.current && reverseBeepOn(soundProfile, pedals.reverse));
       } else {
         physicsRef.current.updatePlayerCharacter(
           char,

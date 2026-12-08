@@ -162,6 +162,23 @@ export function engineSampleParams(kind: Exclude<EngineSoundKind, 'synth'>, spee
   };
 }
 
+/** Удар от этой силы (0..1) — запись аварии, слабее — короткий удар кузова. */
+export const HEAVY_CRASH_FORCE = 0.5;
+
+/**
+ * Какой записью звучит удар. Сильный — авария с хрустом и обломками: чем слабее,
+ * тем раньше обрезается хвост обломков (1,9 с на пороге, 2,75 с на полной силе).
+ * Слабый — короткий «кланк». gain — множитель к громкости удара: файлы записаны
+ * громче прежних, сильный выведен на 3 дБ выше прежнего удара по полосе выше 300 Гц,
+ * слабый — вровень.
+ */
+export function crashSample(force: number) {
+  if (force >= HEAVY_CRASH_FORCE) {
+    return { name: 'crash-heavy' as const, gain: 0.28, duration: 1 + 1.75 * Math.min(1, force) };
+  }
+  return { name: 'crash-light' as const, gain: 0.38, duration: 0.6 };
+}
+
 /** Громкость фона улицы днём; ночью город тише, из кабины слышно глуше. */
 export const AMBIENCE_DAY_GAIN = 0.16;
 export const AMBIENCE_NIGHT_FACTOR = 0.5;
@@ -171,6 +188,14 @@ export const AMBIENCE_CABIN_FACTOR = 0.7;
 export function ambienceGain(active: boolean, isNight: boolean, inVehicle: boolean): number {
   if (!active) return 0;
   return AMBIENCE_DAY_GAIN * (isNight ? AMBIENCE_NIGHT_FACTOR : 1) * (inVehicle ? AMBIENCE_CABIN_FACTOR : 1);
+}
+
+/**
+ * Писк включается задним ходом (педаль назад нажата), а не движением назад:
+ * машину, которая катится назад после удара или по инерции, слышно без писка.
+ */
+export function reverseBeepOn(profile: { reverseBeep: boolean }, reverseInput: boolean): boolean {
+  return profile.reverseBeep && reverseInput;
 }
 
 /** Писк заднего хода: сигнал REVERSE_BEEP_LENGTH секунд раз в REVERSE_BEEP_PERIOD. */

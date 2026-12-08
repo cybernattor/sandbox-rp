@@ -4,9 +4,14 @@ The game uses the following recordings. Playback rate, loop points, gain, and cr
 
 | File | Source and author | License |
 | --- | --- | --- |
-| `diesel-idle.ogg` | [WWS Bediadiesellocomotiveidling.ogg](https://commons.wikimedia.org/wiki/File:WWS_Bediadiesellocomotiveidling.ogg), Work With Sounds / Technical Museum of Slovenia; recorded by Dušan Oblak | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adapted for playback-rate changes and looping. |
 | `diesel-air-horn.ogg` | [Prime PM-990.ogg](https://commons.wikimedia.org/wiki/File:Prime_PM-990.ogg), HarveyHenkelmann | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). |
 | `air-brake-release.ogg` | [Air duster.ogg](https://commons.wikimedia.org/wiki/File:Air_duster.ogg), Stephan / PDSounds | Public domain, released by the author. Cropped and pitch-shifted at runtime. |
-| `tire-squeal.ogg` | [Rubber squeaking.ogg](https://commons.wikimedia.org/wiki/File:Rubber_squeaking.ogg), Stephan / PDSounds | Public domain, released by the author. Looped and pitch-shifted at runtime. |
 | `impact-thud.ogg` | [Metal drop thump.ogg](https://commons.wikimedia.org/wiki/File:Metal_drop_thump.ogg), Stephan / PDSounds | Public domain, released by the author. Pitch-shifted at runtime. |
 | `impact-metal.ogg` | [Metal Clanging Noises.ogg](https://commons.wikimedia.org/wiki/File:Metal_Clanging_Noises.ogg), Camshaft64 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Adapted by runtime crop and pitch variation. |
+| `truck-diesel-idle.mp3` | [bus coach ext diesel truck engine idle throaty.flac](https://freesound.org/s/453415/), kyles (Freesound) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Level raised 3.2 dB; looped and pitch-shifted at runtime. Used for trucks and the bus. |
+| `car-petrol-idle.mp3` | [car_idle_loop.wav](https://freesound.org/s/369053/), AndrewAlexander (Freesound), Honda CR-V interior | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Level raised 19.9 dB; looped and pitch-shifted at runtime. Used for cars. |
+| `tire-screech.mp3` | [Screeching Tires #1](https://bigsoundbank.com/screeching-tires-1-s2368.html), Joseph Sardin, BigSoundBank.com | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) ([BigSoundBank license](https://bigsoundbank.com/licenses.html)). Level lowered 5.5 dB; looped at runtime. |
+| `car-horn.mp3` | [Car Horn Honk.wav](https://freesound.org/s/349922/), DeVern (Freesound) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Last honk cut out, level lowered 6.6 dB; its steady part loops while the horn is held. |
+| `car-door-close.mp3` | [Car_Door_Close_01.wav](https://freesound.org/s/488053/), BenDrain (Freesound) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). |
+
+Licenses were checked on each source page on 7 December 2026. Freesound files were taken from the site's high-quality MP3 previews.

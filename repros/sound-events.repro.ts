@@ -74,11 +74,12 @@ for (let d = 0; d < EVENT_MAX_DISTANCE; d += 25) {
   if (physics.playerSkid !== 0) fail('визг шин не стих после торможения');
 }
 
-/** Профили: пневмо только у КАМАЗов, остальные звучат как раньше (легковой синтез). */
+/** Профили: пневмо только у КАМАЗов; дизель у них и автобуса, синтез у спорткара, у остальных бензин. */
 for (const [type, config] of Object.entries(VEHICLE_CONFIGS) as Array<[VehicleCategory, typeof VEHICLE_CONFIGS[VehicleCategory]]>) {
   const truck = type.startsWith('kamaz');
-  if ((config.sound.horn === 'air') !== truck || config.sound.airBrake !== truck || (config.sound.engine === 'diesel_truck') !== truck) {
-    fail(`${type}: звуковой профиль ${JSON.stringify(config.sound)}`);
+  const engine = truck || type === 'bus' ? 'diesel' : type === 'sports' ? 'synth' : 'petrol';
+  if ((config.sound.horn === 'air') !== truck || config.sound.airBrake !== truck || config.sound.engine !== engine) {
+    fail(`${type}: звуковой профиль ${JSON.stringify(config.sound)}, ожидался мотор ${engine}`);
   }
 }
 

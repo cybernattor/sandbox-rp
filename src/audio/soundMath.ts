@@ -116,3 +116,48 @@ export function normalizeSoundMix(value: unknown): SoundMix {
   }
   return mix;
 }
+
+/**
+ * Петля с сохранённым началом: data[0, start) играет один раз (атака гудка),
+ * затем крутится [start, end). Шов сглаживается в конце петли: последние fade
+ * сэмплов переходят в сэмплы перед start, поэтому конец петли стыкуется и с её
+ * началом, и с атакой без скачка. Нужно start >= fade. Возвращает весь буфер;
+ * петля в нём начинается с индекса floor(start).
+ */
+export function makeLoopAfterHead(data: Float32Array, start: number, end: number, fade: number): Float32Array {
+  const from = Math.max(0, Math.floor(start));
+  const to = Math.min(data.length, Math.floor(end));
+  const out = data.slice(0, to);
+  const blend = Math.min(fade, from, to - from);
+  for (let i = 0; i < blend; i += 1) {
+    const t = ((i + 1) / blend) * (Math.PI / 2);
+    out[to - blend + i] = data[to - blend + i] * Math.cos(t) + data[from - blend + i] * Math.sin(t);
+  }
+  return out;
+}
+
+/** Какой записью звучит мотор: дизель, бензин или синтез (пока нет записи). */
+export type EngineSoundKind = 'diesel' | 'petrol' | 'synth';
+
+/** Предел ускорения записи: дальше дизель превращается в «бурундука». */
+export const ENGINE_MAX_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number> = { diesel: 1.35, petrol: 1.7 };
+
+/**
+ * Скорость воспроизведения и громкость записи мотора от скорости и газа.
+ * Дизель — прежняя формула КАМАЗа. Бензиновый мотор на холостых тише,
+ * раскручивается сильнее (легковушка набирает обороты выше), но не выше 1,7:
+ * запись из салона, дальше она теряет узнаваемость.
+ */
+export function engineSampleParams(kind: Exclude<EngineSoundKind, 'synth'>, speedKmH: number, throttle: boolean) {
+  const speedRatio = Math.min(Math.abs(speedKmH) / 100, 1.5);
+  if (kind === 'diesel') {
+    return {
+      rate: Math.min(ENGINE_MAX_RATE.diesel, 0.82 + speedRatio * 0.2 + (throttle ? 0.16 : 0)),
+      gain: 0.12 + (throttle ? 0.035 : 0) + Math.min(speedRatio, 1) * 0.025,
+    };
+  }
+  return {
+    rate: Math.min(ENGINE_MAX_RATE.petrol, 0.9 + speedRatio * 0.45 + (throttle ? 0.15 : 0)),
+    gain: 0.1 + (throttle ? 0.04 : 0) + Math.min(speedRatio, 1) * 0.03,
+  };
+}

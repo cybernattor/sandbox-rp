@@ -1,7 +1,11 @@
 import { VehicleCategory, VehicleConfig, VehicleSoundProfile } from '../types';
 
-const TRUCK_SOUND: VehicleSoundProfile = { engine: 'diesel_truck', horn: 'air', airBrake: true };
-const CAR_SOUND: VehicleSoundProfile = { engine: 'car', horn: 'car', airBrake: false };
+const TRUCK_SOUND: VehicleSoundProfile = { engine: 'diesel', horn: 'air', airBrake: true };
+const CAR_SOUND: VehicleSoundProfile = { engine: 'petrol', horn: 'car', airBrake: false };
+// Запись дизеля — это и есть автобус; гудок и тормоза пока легковые.
+const BUS_SOUND: VehicleSoundProfile = { engine: 'diesel', horn: 'car', airBrake: false };
+// Спорткару подходящей записи не нашлось (07.12.2026): остаётся синтез.
+const SPORT_SOUND: VehicleSoundProfile = { engine: 'synth', horn: 'car', airBrake: false };
 
 // Internal vehicle speed is measured in world units per simulation tick.
 // Configured top speeds and acceleration values use km/h-based units.
@@ -194,7 +198,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.82, // Slides easily for drifting
     durability: 160,
     defaultColor: '#9333ea', // Purple
-    sound: CAR_SOUND,
+    sound: SPORT_SOUND,
     description: 'Быстрое заднеприводное купе с низким центром тяжести для дрифта и гонок по проспектам.',
   },
   bus: {
@@ -217,7 +221,7 @@ export const VEHICLE_CONFIGS: Record<VehicleCategory, VehicleConfig> = {
     driftFriction: 0.95,
     durability: 550,
     defaultColor: '#2563eb', // Blue
-    sound: CAR_SOUND,
+    sound: BUS_SOUND,
     cargoCapacity: 25,
     description: 'Вместительный пассажирский автобус. Медленно разгоняется, но сносит любые легковушки на пути.',
   },

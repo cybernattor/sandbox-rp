@@ -11,11 +11,11 @@ export type VehicleCategory =
   | 'taxi';
 
 /**
- * Звуки машины. Записи пока есть только у грузовика (дизель, пневмогудок),
- * остальное синтезируется. Новые классы моторов добавляются сюда (ROADMAP, «Звук»).
+ * Звуки машины. Мотор: запись дизеля, запись бензинового (легковушки) или
+ * синтез, пока своей записи нет (спорткар). Записи — src/audio/soundAssets.ts.
  */
 export interface VehicleSoundProfile {
-  engine: 'diesel_truck' | 'car';
+  engine: 'diesel' | 'petrol' | 'synth';
   horn: 'air' | 'car';
   /** Шипение пневмотормоза при остановке и отпускании тормоза. */
   airBrake: boolean;

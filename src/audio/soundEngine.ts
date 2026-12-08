@@ -1,10 +1,14 @@
 // Звук игры на Web Audio API: записи из public/audio (см. SOURCES.md) и синтез
 // там, где записи нет или она ещё не загрузилась. Чистая логика — в soundMath.ts.
-import { DEFAULT_SOUND_MIX, SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, makeSeamlessLoop } from './soundMath';
+import { DEFAULT_SOUND_MIX, SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, engineSampleParams, makeLoopAfterHead, makeSeamlessLoop } from './soundMath';
+import { SOUND_SAMPLES, SampleAsset, SampleName } from './soundAssets';
 import type { SoundEvent } from './soundEvents';
 import type { VehicleSoundProfile } from '../types';
 
 type EngineSound = VehicleSoundProfile['engine'];
+
+/** Запись гудка по профилю машины: пневмогудок грузовика или гудок легковушки. */
+const HORN_SAMPLE: Record<VehicleSoundProfile['horn'], SampleName> = { air: 'diesel-air-horn', car: 'car-horn' };
 type HornSound = VehicleSoundProfile['horn'];
 
 /** Плавное затухание перед остановкой разового звука: обрыв посреди волны щёлкает. */
@@ -40,7 +44,10 @@ class SoundEngine {
   private engineFilter: BiquadFilterNode | null = null;
   private engineSample: AudioBufferSourceNode | null = null;
   private engineSampleGain: GainNode | null = null;
-  private audioSamples = new Map<string, AudioBuffer>();
+  private engineSampleName: SampleName | null = null;
+  private audioSamples = new Map<SampleName, AudioBuffer>();
+  /** Начало петли в буферах с сохранённой атакой (гудок); у остальных петля — весь буфер. */
+  private loopStarts = new WeakMap<AudioBuffer, number>();
   
   private sirenOsc: OscillatorNode | null = null;
   private sirenGain: GainNode | null = null;
@@ -105,45 +112,35 @@ class SoundEngine {
 
   private async loadAudioSamples() {
     if (!this.ctx) return;
-    const samples = [
-      ['diesel-idle', `${import.meta.env.BASE_URL}audio/diesel-idle.ogg`],
-      ['diesel-air-horn', `${import.meta.env.BASE_URL}audio/diesel-air-horn.ogg`],
-      ['air-brake-release', `${import.meta.env.BASE_URL}audio/air-brake-release.ogg`],
-      ['tire-squeal', `${import.meta.env.BASE_URL}audio/tire-squeal.ogg`],
-      ['impact-thud', `${import.meta.env.BASE_URL}audio/impact-thud.ogg`],
-      ['impact-metal', `${import.meta.env.BASE_URL}audio/impact-metal.ogg`],
-    ] as const;
-
-    await Promise.all(samples.map(async ([name, url]) => {
+    await Promise.all((Object.entries(SOUND_SAMPLES) as Array<[SampleName, SampleAsset]>).map(async ([name, asset]) => {
       try {
-        const response = await fetch(url);
+        const response = await fetch(`${import.meta.env.BASE_URL}audio/${asset.file}`);
         if (!response.ok) return;
         const buffer = await this.ctx!.decodeAudioData(await response.arrayBuffer());
-        this.audioSamples.set(name, this.prepareSample(name, buffer));
+        this.audioSamples.set(name, this.prepareSample(asset, buffer));
       } catch (error) {
         console.warn(`Could not load audio sample ${name}:`, error);
       }
     }));
   }
 
-  // Зацикленные записи режутся до ровного по громкости участка и склеиваются
-  // заранее (makeSeamlessLoop). Участки подобраны по огибающей громкости:
-  // у дизеля первые ~7,5 с нарастание и с 56 с затухание (прежняя петля 2..60 с
-  // раз в минуту проседала до трети громкости); запись шин — отдельные скрипы
-  // с паузами, ровный визг только на 1..2,2 с (прежняя петля пульсировала).
-  private prepareSample(name: string, buffer: AudioBuffer): AudioBuffer {
-    if (!this.ctx) return buffer;
-    const region = name === 'diesel-idle' ? [8, Math.min(55.5, buffer.duration - 0.5)]
-      : name === 'tire-squeal' ? [1, 2.2]
-      : null;
-    if (!region || region[1] - region[0] < 1) return buffer;
+  /**
+   * Зацикленные записи режутся до ровного участка (soundAssets.ts) и
+   * склеиваются заранее: без этого на шве петли щелчок или провал громкости.
+   * С keepHead атака остаётся, а петля начинается с loop.start (loopStarts).
+   */
+  private prepareSample(asset: SampleAsset, buffer: AudioBuffer): AudioBuffer {
+    const loop = asset.loop;
+    if (!this.ctx || !loop || loop.end > buffer.duration + 0.05 || loop.end - loop.start <= loop.fade * 2) return buffer;
     const rate = buffer.sampleRate;
-    const fade = Math.round(0.25 * rate);
-    const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) =>
-      makeSeamlessLoop(buffer.getChannelData(c), region[0] * rate, region[1] * rate, fade));
-    const loop = this.ctx.createBuffer(buffer.numberOfChannels, channels[0].length, rate);
-    channels.forEach((data, c) => loop.copyToChannel(data, c));
-    return loop;
+    const fade = Math.round(loop.fade * rate);
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => (loop.keepHead
+      ? makeLoopAfterHead(buffer.getChannelData(c), loop.start * rate, loop.end * rate, fade)
+      : makeSeamlessLoop(buffer.getChannelData(c), loop.start * rate, loop.end * rate, fade)));
+    const prepared = this.ctx.createBuffer(buffer.numberOfChannels, channels[0].length, rate);
+    channels.forEach((data, c) => prepared.copyToChannel(data, c));
+    if (loop.keepHead) this.loopStarts.set(prepared, Math.floor(loop.start * rate) / rate);
+    return prepared;
   }
 
   /** Сворачивание вкладки или приложения: иначе зацикленный мотор гудит в фоне. */
@@ -161,7 +158,7 @@ class SoundEngine {
    * Разовый звук из записи. С duration звук сам затухает к концу (STOP_FADE)
    * и останавливается, а не обрывается посреди волны.
    */
-  private playSample(name: string, volume: number, playbackRate = 1, offset = 0, duration?: number, destination?: AudioNode) {
+  private playSample(name: SampleName, volume: number, playbackRate = 1, offset = 0, duration?: number, destination?: AudioNode, loop = false) {
     if (!this.ctx || !this.masterGain || this.isMuted) return null;
     const buffer = this.audioSamples.get(name);
     if (!buffer) return null;
@@ -169,6 +166,12 @@ class SoundEngine {
     const gain = this.ctx.createGain();
     const now = this.ctx.currentTime;
     source.buffer = buffer;
+    if (loop) {
+      // Петля уже склеена в prepareSample: весь буфер или участок после атаки.
+      source.loop = true;
+      source.loopStart = this.loopStarts.get(buffer) ?? 0;
+      source.loopEnd = buffer.duration;
+    }
     source.playbackRate.setValueAtTime(playbackRate, now);
     gain.gain.setValueAtTime(volume, now);
     source.connect(gain);
@@ -221,7 +224,6 @@ class SoundEngine {
 
   // Update vehicle engine sound pitch and volume dynamically based on speed and throttle
   public updateEngine(speedKmH: number, isThrottle: boolean, engine: EngineSound) {
-    const isKamaz = engine === 'diesel_truck';
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain) return;
     if (this.ctx.state === 'suspended' && !this.pageHidden) {
       void this.ctx.resume().catch(() => {});
@@ -229,34 +231,30 @@ class SoundEngine {
 
     const now = this.ctx.currentTime;
     const speedRatio = Math.min(Math.abs(speedKmH) / 100, 1.5);
-    if (isKamaz && this.audioSamples.has('diesel-idle')) {
+    const sampleName: SampleName | null = engine === 'diesel' ? 'truck-diesel-idle' : engine === 'petrol' ? 'car-petrol-idle' : null;
+    // Пересел в машину с другим мотором: прежняя запись затихает, новая стартует.
+    if (this.engineSample && this.engineSampleName !== sampleName) this.fadeOutEngineSample(now);
+    if (sampleName && engine !== 'synth' && this.audioSamples.has(sampleName)) {
       if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, now, 0.08);
       if (!this.engineSample) {
-        const sample = this.audioSamples.get('diesel-idle')!;
         this.engineSample = this.ctx.createBufferSource();
-        this.engineSample.buffer = sample;
+        this.engineSample.buffer = this.audioSamples.get(sampleName)!;
         this.engineSample.loop = true; // буфер уже склеен в prepareSample
         this.engineSampleGain = this.ctx.createGain();
+        this.engineSampleGain.gain.setValueAtTime(0, now);
         this.engineSample.connect(this.engineSampleGain);
         this.engineSampleGain.connect(this.bus('engine'));
         this.engineSample.start(now);
+        this.engineSampleName = sampleName;
       }
-      this.engineSample.playbackRate.setTargetAtTime(
-        Math.min(1.35, 0.82 + speedRatio * 0.2 + (isThrottle ? 0.16 : 0)), now, 0.18,
-      );
-      this.engineSampleGain?.gain.setTargetAtTime(
-        0.12 + (isThrottle ? 0.035 : 0) + Math.min(speedRatio, 1) * 0.025, now, 0.15,
-      );
+      const { rate, gain } = engineSampleParams(engine, speedKmH, isThrottle);
+      this.engineSample.playbackRate.setTargetAtTime(rate, now, 0.18);
+      this.engineSampleGain?.gain.setTargetAtTime(gain, now, 0.15);
       return;
     }
+    const isKamaz = engine === 'diesel';
 
-    if (this.engineSample) {
-      this.engineSampleGain?.gain.setTargetAtTime(0, now, 0.08);
-      const oldSample = this.engineSample;
-      setTimeout(() => { try { oldSample.stop(); } catch (_) {} }, 300);
-      this.engineSample = null;
-      this.engineSampleGain = null;
-    }
+    if (this.engineSample) this.fadeOutEngineSample(now);
 
     if (!this.engineOsc1) {
       // Create Engine Synthesizer
@@ -293,17 +291,20 @@ class SoundEngine {
     this.engineGain?.gain.setTargetAtTime(targetGain, now, 0.08);
   }
 
+  private fadeOutEngineSample(now: number) {
+    this.engineSampleGain?.gain.setTargetAtTime(0, now, 0.08);
+    const oldSample = this.engineSample;
+    setTimeout(() => { try { oldSample?.stop(); } catch (_) {} }, 400);
+    this.engineSample = null;
+    this.engineSampleGain = null;
+    this.engineSampleName = null;
+  }
+
   public stopEngine() {
     if (this.engineGain && this.ctx) {
       this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
     }
-    if (this.engineSample && this.ctx) {
-      this.engineSampleGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
-      const sample = this.engineSample;
-      setTimeout(() => { try { sample.stop(); } catch (_) {} }, 350);
-      this.engineSample = null;
-      this.engineSampleGain = null;
-    }
+    if (this.engineSample && this.ctx) this.fadeOutEngineSample(this.ctx.currentTime);
   }
 
   // KAMAZ Air Brake Release Hiss
@@ -342,8 +343,10 @@ class SoundEngine {
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain) return;
     if (this.hornOsc1 || this.hornSample) return; // already active
 
-    if (isKamaz && this.audioSamples.has('diesel-air-horn')) {
-      const sound = this.playSample('diesel-air-horn', 0.28);
+    // Запись по профилю: пневмогудок играет целиком (20 с), гудок легковушки
+    // после атаки крутит ровный тон, пока кнопка держится.
+    if (this.audioSamples.has(HORN_SAMPLE[horn])) {
+      const sound = this.playSample(HORN_SAMPLE[horn], 0.28, 1, 0, undefined, undefined, horn === 'car');
       if (sound) {
         this.hornSample = sound.source;
         this.hornSampleGain = sound.gain;
@@ -442,9 +445,9 @@ class SoundEngine {
     gain.gain.linearRampToValueAtTime(volume, now + 0.05);
     gain.connect(this.bus('effects'));
 
-    // Чужой КАМАЗ гудит той же записью, что и свой.
-    if (isKamaz && this.audioSamples.has('diesel-air-horn')) {
-      const sound = this.playSample('diesel-air-horn', 1, 1, 0, undefined, gain);
+    // Чужая машина гудит той же записью, что и своя такого же типа.
+    if (this.audioSamples.has(HORN_SAMPLE[horn])) {
+      const sound = this.playSample(HORN_SAMPLE[horn], 1, 1, 0, undefined, gain, horn === 'car');
       if (sound) {
         this.remoteHorns.set(id, {
           gain,
@@ -608,7 +611,7 @@ class SoundEngine {
     const now = this.ctx.currentTime;
 
     if (isSkidding && intensity > 0.15) {
-      const sample = this.audioSamples.get('tire-squeal');
+      const sample = this.audioSamples.get('tire-screech');
       if (sample) {
         if (!this.skidSource) {
           this.skidSource = this.ctx.createBufferSource();
@@ -784,6 +787,8 @@ class SoundEngine {
   // Car Door Enter/Exit Click
   public playDoor() {
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain) return;
+    // Запись хлопка двери; пока она не загрузилась — прежний синтезированный «тук».
+    if (this.playSample('car-door-close', 0.3)) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();

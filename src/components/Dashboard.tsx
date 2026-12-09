@@ -172,7 +172,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ vehicleRef }) => {
 
   // Размеры двух шкал: зазор между рулём слева и панелью (или педалями) справа.
   const dialsWidth = 'clamp(300px, calc(100vw - 700px), 440px)';
-  const tabClass = 'pointer-events-auto flex h-7 min-w-14 cursor-pointer items-center justify-center rounded-t-lg border border-b-0 border-white/10 bg-slate-950/80 text-slate-300 hover:text-white';
+  // Стрелка вписана в сам вид: таблетка держит её справа, дуга и шкалы несут её на верхнем краю.
+  const toggleButton = (position: string) => (
+    <button
+      id="btn-dashboard-toggle"
+      type="button"
+      onClick={toggle}
+      className={`pointer-events-auto flex h-6 w-8 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:text-white ${position}`}
+      aria-label={collapsed ? 'Развернуть приборы' : 'Свернуть приборы'}
+      aria-expanded={!collapsed}
+    >
+      {collapsed ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+    </button>
+  );
 
   // Для предела шкалы оборотов и красной зоны нужна спецификация машины на момент рисования.
   const vehicle = vehicleRef.current;
@@ -189,16 +201,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ vehicleRef }) => {
       data-alert="none"
       className="pointer-events-none fixed bottom-3 left-1/2 z-30 flex -translate-x-1/2 select-none flex-col items-center pointer-coarse:bottom-2"
     >
-      <button
-        id="btn-dashboard-toggle"
-        type="button"
-        onClick={toggle}
-        className={tabClass}
-        aria-label={collapsed ? 'Развернуть приборы' : 'Свернуть приборы'}
-        aria-expanded={!collapsed}
-      >
-        {collapsed ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-      </button>
       <div ref={warn} className="mb-0.5 hidden rounded bg-slate-950/80 px-2 py-0.5 text-[11px] font-semibold tracking-wide" style={{ display: 'none' }} />
 
       {mode === 'pill' && (
@@ -212,11 +214,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ vehicleRef }) => {
           <span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
             <span ref={pillBar} className="block h-full" style={{ width: '0%', background: ZONE_COLOR.normal }} />
           </span>
+          {toggleButton('-mr-2')}
         </div>
       )}
 
       {mode === 'arc' && (
-        <div className="w-56 [@media(max-height:500px)]:w-40">
+        <div className="relative w-56 [@media(max-height:500px)]:w-40">
+          {toggleButton('absolute left-1/2 -top-5 z-10 -translate-x-1/2')}
           <svg viewBox="0 0 220 120" className="w-full drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)]">
             {/* Подложка: дорога под приборкой бывает любого цвета. */}
             <path d="M 4 114 A 106 106 0 0 1 216 114 Z" fill="rgba(2,6,23,0.72)" />
@@ -233,6 +237,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ vehicleRef }) => {
       )}
 
       {mode === 'dials' && (
+        <div className="relative">
+        {toggleButton('absolute left-1/2 top-0.5 z-10 -translate-x-1/2')}
         <svg
           viewBox="0 0 400 128"
           className="block h-auto rounded-2xl drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)]"
@@ -252,6 +258,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ vehicleRef }) => {
           <rect x={152} y={78} width={96} height={4} rx={2} fill="rgba(148,163,184,0.25)" />
           <rect ref={dialBar} x={152} y={78} width={1} height={4} rx={2} fill={ZONE_COLOR.normal} />
         </svg>
+        </div>
       )}
     </div>
   );

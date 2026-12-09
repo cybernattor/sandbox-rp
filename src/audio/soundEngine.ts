@@ -2,13 +2,15 @@
 // там, где записи нет или она ещё не загрузилась. Чистая логика — в soundMath.ts.
 import {
   DEFAULT_SOUND_MIX, REVERSE_BEEP_LENGTH, SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, ambienceGain,
-  crashSample, engineSampleParams, GEAR_SHIFT_SECONDS, nextGear, makeLoopAfterHead, makeSeamlessLoop, scheduleReverseBeeps,
+  crashSample, engineSampleParams, makeLoopAfterHead, makeSeamlessLoop, scheduleReverseBeeps,
 } from './soundMath';
 import { SOUND_SAMPLES, SampleAsset, SampleName } from './soundAssets';
 import type { SoundEvent } from './soundEvents';
 import type { VehicleSoundProfile } from '../types';
 
 type EngineSound = VehicleSoundProfile['engine'];
+/** Состояние мотора из `drivetrain.ts`: доля оборотов, нагрузка, идёт ли переключение. */
+export interface EngineDrive { rpmFraction: number; load: number; shifting: boolean }
 
 /** Запись гудка по профилю машины: пневмогудок грузовика или гудок легковушки. */
 const HORN_SAMPLE: Record<VehicleSoundProfile['horn'], SampleName> = { air: 'diesel-air-horn', car: 'car-horn' };
@@ -49,8 +51,6 @@ class SoundEngine {
   private engineSampleGain: GainNode | null = null;
   private engineSampleName: SampleName | null = null;
   private engineSampleFilter: BiquadFilterNode | null = null;
-  private engineGear = 0;
-  private shiftUntil = 0;
   private audioSamples = new Map<SampleName, AudioBuffer>();
   /** Начало петли в буферах с сохранённой атакой (гудок); у остальных петля — весь буфер. */
   private loopStarts = new WeakMap<AudioBuffer, number>();
@@ -233,7 +233,7 @@ class SoundEngine {
   }
 
   // Update vehicle engine sound pitch and volume dynamically based on speed and throttle
-  public updateEngine(speedKmH: number, isThrottle: boolean, engine: EngineSound) {
+  public updateEngine(speedKmH: number, isThrottle: boolean, engine: EngineSound, drive: EngineDrive) {
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain) return;
     if (this.ctx.state === 'suspended' && !this.pageHidden) {
       void this.ctx.resume().catch(() => {});
@@ -258,15 +258,10 @@ class SoundEngine {
         this.engineSample.connect(this.engineSampleFilter);
         this.engineSampleFilter.connect(this.engineSampleGain);
         this.engineSampleGain.connect(this.bus('engine'));
-        this.engineGear = 0;
-        this.shiftUntil = 0;
         this.engineSample.start(now);
         this.engineSampleName = sampleName;
       }
-      const gear = nextGear(engine, this.engineGear, speedKmH);
-      if (gear !== this.engineGear && Math.abs(speedKmH) > 1) this.shiftUntil = now + GEAR_SHIFT_SECONDS;
-      this.engineGear = gear;
-      const { rate, gain, cutoff } = engineSampleParams(engine, speedKmH, isThrottle, gear, now < this.shiftUntil);
+      const { rate, gain, cutoff } = engineSampleParams(engine, drive.rpmFraction, drive.load, drive.shifting);
       // Тон реагирует быстро, иначе провал оборотов на переключении сглаживается в ноль.
       this.engineSample.playbackRate.setTargetAtTime(rate, now, 0.1);
       this.engineSampleGain?.gain.setTargetAtTime(gain, now, 0.08);

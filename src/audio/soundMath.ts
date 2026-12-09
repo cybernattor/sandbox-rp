@@ -146,52 +146,24 @@ export const ENGINE_MAX_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number> 
 export const ENGINE_IDLE_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number> = { diesel: 0.82, petrol: 0.9, sport: 0.6 };
 
 /**
- * Предельная скорость (км/ч) в каждой передаче: КАМАЗ — шесть, легковушка — пять.
- * Передача берётся по скорости: пока физика не знает про коробку, звук её изображает.
+ * Звук мотора по оборотам (`drivetrain.ts`): тон идёт от оборотов, громкость и «открытость»
+ * фильтра — от нагрузки (газ), на переключении мотор проваливается. Запись одна, холостого
+ * хода: нагрузка имитируется фильтром и громкостью, а не настоящим рёвом под нагрузкой.
+ * @param rpmFrac доля диапазона оборотов 0..1 (0 — холостые)
+ * @param load нагрузка мотора 0..1
  */
-export const GEAR_TOPS: Record<Exclude<EngineSoundKind, 'synth'>, number[]> = {
-  diesel: [14, 28, 45, 65, 90, 130],
-  petrol: [35, 60, 90, 125, 170],
-  // Спорткар: шесть передач; запись V8 на ~1950 об/мин, на холостых тянем вниз (0,6).
-  sport: [40, 70, 105, 145, 190, 250],
-};
-
-/** Вверх — на 92% предела передачи, вниз — когда скорость упала до 55% предела нижней. */
-export function nextGear(kind: Exclude<EngineSoundKind, 'synth'>, gear: number, speedKmH: number) {
-  const tops = GEAR_TOPS[kind];
-  const speed = Math.abs(speedKmH);
-  let next = Math.min(Math.max(gear, 0), tops.length - 1);
-  while (next < tops.length - 1 && speed > tops[next] * 0.92) next++;
-  while (next > 0 && speed < tops[next - 1] * 0.55) next--;
-  return next;
-}
-
-/**
- * Звук мотора: тон, громкость и «открытость» (частота среза фильтра). Обороты
- * считаются внутри передачи: растут с разгоном и падают при переключении, поэтому
- * тон идёт пилой, а не одной линией. Газ открывает звук (фильтр шире, громче),
- * отпущенная педаль глушит. На переключении гудит тише (shifting).
- * Запись одна, холостого хода: это имитация нагрузки, не настоящий рёв под нагрузкой.
- */
-export function engineSampleParams(
-  kind: Exclude<EngineSoundKind, 'synth'>, speedKmH: number, throttle: boolean, gear = nextGear(kind, 0, speedKmH), shifting = false,
-) {
-  const tops = GEAR_TOPS[kind];
-  const rpm = Math.min(1, Math.abs(speedKmH) / tops[Math.min(gear, tops.length - 1)]);
+export function engineSampleParams(kind: Exclude<EngineSoundKind, 'synth'>, rpmFrac: number, load: number, shifting = false) {
+  const rev = Math.min(1, Math.max(0, rpmFrac));
+  const pull = Math.min(1, Math.max(0, load));
   const idle = ENGINE_IDLE_RATE[kind];
-  const rate = Math.min(ENGINE_MAX_RATE[kind], idle + (ENGINE_MAX_RATE[kind] - idle) * rpm + (throttle ? 0.05 : 0));
   // Запись V8 «горячая»: файл держим без клипа (пик 0,85), недостающие ~7 дБ — здесь.
   const base = kind === 'petrol' ? 0.1 : kind === 'sport' ? 0.29 : 0.12;
-  const load = (throttle ? 0.04 : 0) + rpm * 0.03;
   return {
-    rate,
-    gain: (base + load) * (shifting ? 0.3 : 1),
-    cutoff: (throttle ? 3200 : 1300) + rpm * 2500,
+    rate: idle + (ENGINE_MAX_RATE[kind] - idle) * rev,
+    gain: (base + pull * 0.04 + rev * 0.03) * (shifting ? 0.3 : 1),
+    cutoff: 1300 + pull * 1900 + rev * 2500,
   };
 }
-
-/** Сколько секунд мотор «проваливается» при переключении передачи. */
-export const GEAR_SHIFT_SECONDS = 0.35;
 
 /** Удар от этой силы (0..1) — запись аварии, слабее — короткий удар кузова. */
 export const HEAVY_CRASH_FORCE = 0.5;

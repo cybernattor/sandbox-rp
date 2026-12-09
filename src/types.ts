@@ -72,6 +72,9 @@ export interface VehicleInstance {
   angularVelocity: number;
   /** Player only: angle (rad) between where the car travels and where it points. */
   slideAngle?: number;
+  /** Player only: engine revs and gear for the HUD (`drivetrain.ts`); gear 0 is neutral, -1 reverse. */
+  rpm?: number;
+  gear?: number;
   color: string;
   health: number; // 0-100
   maxHealth: number;

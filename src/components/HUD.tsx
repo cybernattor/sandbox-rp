@@ -191,8 +191,11 @@ export const HUD: React.FC<HUDProps> = ({
 }) => {
   // Speedometer calculation
   const speedKmH = playerVehicle ? Math.round(Math.abs(playerVehicle.speed) * 3.6) : Math.round(playerChar.speed * 3.6);
+  // Реальная передача и обороты из drivetrain.ts; старый вывод D/R/P остаётся запасным.
   const gear = !playerVehicle
     ? 'FOOT'
+    : playerVehicle.gear !== undefined
+    ? playerVehicle.gear < 0 ? 'R' : playerVehicle.gear === 0 ? 'N' : String(playerVehicle.gear)
     : playerVehicle.speed < -0.2
     ? 'R'
     : Math.abs(playerVehicle.speed) < 0.2
@@ -699,6 +702,11 @@ export const HUD: React.FC<HUDProps> = ({
                 </div>
                 <div className="text-[11px] text-slate-400">
                   Передача <span className="font-mono font-bold text-white">{gear}</span>
+                  {playerVehicle?.rpm !== undefined && (
+                    <span id="hud-rpm" className="whitespace-nowrap"> · 
+                      <span className="font-mono font-bold tabular-nums text-white">{Math.round(playerVehicle.rpm / 10) * 10}</span> об/мин
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

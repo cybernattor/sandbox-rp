@@ -191,17 +191,6 @@ export const HUD: React.FC<HUDProps> = ({
 }) => {
   // Speedometer calculation
   const speedKmH = playerVehicle ? Math.round(Math.abs(playerVehicle.speed) * 3.6) : Math.round(playerChar.speed * 3.6);
-  // Реальная передача и обороты из drivetrain.ts; старый вывод D/R/P остаётся запасным.
-  const gear = !playerVehicle
-    ? 'FOOT'
-    : playerVehicle.gear !== undefined
-    ? playerVehicle.gear < 0 ? 'R' : playerVehicle.gear === 0 ? 'N' : String(playerVehicle.gear)
-    : playerVehicle.speed < -0.2
-    ? 'R'
-    : Math.abs(playerVehicle.speed) < 0.2
-    ? 'P'
-    : 'D';
-
   const vehicleConfig = playerVehicle ? VEHICLE_CONFIGS[playerVehicle.type] : null;
   const condition = playerVehicle ? Math.round(playerVehicle.health) : Math.round(playerChar.health);
 
@@ -314,11 +303,14 @@ export const HUD: React.FC<HUDProps> = ({
             </div>
             <div id="hud-touch-readout" className="flex flex-wrap items-center gap-1.5">
               <div className={`inline-flex max-w-full items-center gap-1.5 whitespace-nowrap px-2.5 py-1 font-mono tabular-nums ${PANEL}`}>
-                <span className="text-base font-bold text-white">{speedKmH}</span>
-                <span className="text-[10px] text-slate-500">км/ч</span>
-                <span className="h-3 w-px bg-slate-700 mx-0.5" />
-                <span className="text-xs font-bold text-slate-200">{gear}</span>
-                <span className="h-3 w-px bg-slate-700 mx-0.5" />
+                {/* В машине скорость и передача на приборке по центру (Dashboard). */}
+                {!playerVehicle && (
+                  <>
+                    <span className="text-base font-bold text-white">{speedKmH}</span>
+                    <span className="text-[10px] text-slate-500">км/ч</span>
+                    <span className="h-3 w-px bg-slate-700 mx-0.5" />
+                  </>
+                )}
                 <span className={`text-xs font-bold ${condition > 60 ? 'text-emerald-400' : condition > 30 ? 'text-amber-400' : 'text-rose-500'}`}>
                   {condition}%
                 </span>
@@ -692,21 +684,16 @@ export const HUD: React.FC<HUDProps> = ({
 
           <div id="hud-instrument-pod" className={`w-full space-y-2 p-2.5 ${PANEL}`}>
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-              <div className="flex items-baseline gap-1">
-                <span className="font-mono text-3xl font-bold tabular-nums text-white">{speedKmH}</span>
-                <span className="whitespace-nowrap text-[11px] text-slate-400">км/ч</span>
-              </div>
-              <div className="min-w-0 text-right">
+              {/* Пешком скорость здесь; в машине её показывает приборка по центру (Dashboard). */}
+              {!playerVehicle && (
+                <div className="flex items-baseline gap-1">
+                  <span className="font-mono text-3xl font-bold tabular-nums text-white">{speedKmH}</span>
+                  <span className="whitespace-nowrap text-[11px] text-slate-400">км/ч</span>
+                </div>
+              )}
+              <div className="min-w-0 flex-1 text-right">
                 <div className="truncate font-display text-sm font-semibold text-white">
                   {vehicleConfig ? vehicleConfig.nameRu : playerChar.name}
-                </div>
-                <div className="text-[11px] text-slate-400">
-                  Передача <span className="font-mono font-bold text-white">{gear}</span>
-                  {playerVehicle?.rpm !== undefined && (
-                    <span id="hud-rpm" className="whitespace-nowrap"> · 
-                      <span className="font-mono font-bold tabular-nums text-white">{Math.round(playerVehicle.rpm / 10) * 10}</span> об/мин
-                    </span>
-                  )}
                 </div>
               </div>
             </div>

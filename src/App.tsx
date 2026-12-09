@@ -22,6 +22,7 @@ import { MultiplayerClient } from './network/multiplayerClient';
 import { sound } from './audio/soundEngine';
 import { createAirBrakeState, DEFAULT_SOUND_MIX, distanceVolume, eventAudibility, SoundMix, stepAirBrake } from './audio/soundMath';
 import { HUD } from './components/HUD';
+import { Dashboard } from './components/Dashboard';
 import { MainMenu } from './components/MainMenu';
 import { stepZoom, wheelZoomStep } from './game/cameraZoom';
 import { GameMode, MODE_LABELS, MODE_RULES, START_REPUTATION, MAX_REPUTATION, debtInterest, isSimulationPaused, pedestrianHitPenalty } from './game/gameMode';
@@ -1436,6 +1437,8 @@ export default function App() {
       )}
 
       {isTouchDevice && askToRotate && gameStarted && <RotateDeviceOverlay />}
+
+      {gameStarted && inVehicle && <Dashboard vehicleRef={playerVehicleRef} />}
 
       {/* Primary Game HUD (Exact match to screenshots) */}
       <HUD

@@ -241,7 +241,7 @@ class SoundEngine {
 
     const now = this.ctx.currentTime;
     const speedRatio = Math.min(Math.abs(speedKmH) / 100, 1.5);
-    const sampleName: SampleName | null = engine === 'diesel' ? 'truck-diesel-idle' : engine === 'petrol' ? 'car-petrol-idle' : null;
+    const sampleName: SampleName | null = engine === 'diesel' ? 'truck-diesel-idle' : engine === 'petrol' ? 'car-petrol-idle' : engine === 'sport' ? 'sport-v8' : null;
     // Пересел в машину с другим мотором: прежняя запись затихает, новая стартует.
     if (this.engineSample && this.engineSampleName !== sampleName) this.fadeOutEngineSample(now);
     if (sampleName && engine !== 'synth' && this.audioSamples.has(sampleName)) {

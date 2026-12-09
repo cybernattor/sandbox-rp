@@ -51,7 +51,7 @@ for (const [, file] of sources.matchAll(/^\| `([^`]+)`/gm)) {
 
 /** Мотор с коробкой: тон растёт в передаче и падает при переключении, предел не превышен. */
 {
-  for (const kind of ['diesel', 'petrol'] as const) {
+  for (const kind of ['diesel', 'petrol', 'sport'] as const) {
     let gear = 0;
     let last = engineSampleParams(kind, 0, true, 0).rate;
     let drops = 0;

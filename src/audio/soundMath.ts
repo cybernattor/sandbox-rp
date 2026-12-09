@@ -137,13 +137,13 @@ export function makeLoopAfterHead(data: Float32Array, start: number, end: number
 }
 
 /** Какой записью звучит мотор: дизель, бензин или синтез (пока нет записи). */
-export type EngineSoundKind = 'diesel' | 'petrol' | 'synth';
+export type EngineSoundKind = 'diesel' | 'petrol' | 'sport' | 'synth';
 
 /** Предел ускорения записи: дальше дизель превращается в «бурундука». */
-export const ENGINE_MAX_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number> = { diesel: 1.35, petrol: 1.7 };
+export const ENGINE_MAX_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number> = { diesel: 1.35, petrol: 1.7, sport: 1.6 };
 
 /** Холостой тон записи (скорость воспроизведения) каждого мотора. */
-export const ENGINE_IDLE_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number> = { diesel: 0.82, petrol: 0.9 };
+export const ENGINE_IDLE_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number> = { diesel: 0.82, petrol: 0.9, sport: 0.6 };
 
 /**
  * Предельная скорость (км/ч) в каждой передаче: КАМАЗ — шесть, легковушка — пять.
@@ -152,6 +152,8 @@ export const ENGINE_IDLE_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number>
 export const GEAR_TOPS: Record<Exclude<EngineSoundKind, 'synth'>, number[]> = {
   diesel: [14, 28, 45, 65, 90, 130],
   petrol: [35, 60, 90, 125, 170],
+  // Спорткар: шесть передач; запись V8 на ~1950 об/мин, на холостых тянем вниз (0,6).
+  sport: [40, 70, 105, 145, 190, 250],
 };
 
 /** Вверх — на 92% предела передачи, вниз — когда скорость упала до 55% предела нижней. */
@@ -178,7 +180,7 @@ export function engineSampleParams(
   const rpm = Math.min(1, Math.abs(speedKmH) / tops[Math.min(gear, tops.length - 1)]);
   const idle = ENGINE_IDLE_RATE[kind];
   const rate = Math.min(ENGINE_MAX_RATE[kind], idle + (ENGINE_MAX_RATE[kind] - idle) * rpm + (throttle ? 0.05 : 0));
-  const base = kind === 'diesel' ? 0.12 : 0.1;
+  const base = kind === 'petrol' ? 0.1 : 0.12;
   const load = (throttle ? 0.04 : 0) + rpm * 0.03;
   return {
     rate,

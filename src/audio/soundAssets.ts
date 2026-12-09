@@ -29,6 +29,8 @@ export interface SampleAsset {
 export const SOUND_SAMPLES = {
   // Дизель автобуса/грузовика (kyles, CC0): ровный почти весь, края по 0,5 с срезаны.
   'truck-diesel-idle': { file: 'truck-diesel-idle.mp3', loop: { start: 0.5, end: 24.5, fade: 0.25 } },
+  // AC Cobra 427, V8 (BigSoundBank, CC0): ровные обороты 2–10 с оригинала, +3,5 дБ по полосе выше 300 Гц.
+  'sport-v8': { file: 'sport-v8.mp3', loop: { start: 0.2, end: 7.7, fade: 0.25 } },
   // Honda CR-V из салона (AndrewAlexander, CC0): провал громкости на 7–7,5 с обходим.
   'car-petrol-idle': { file: 'car-petrol-idle.mp3', loop: { start: 8, end: 14.9, fade: 0.25 } },
   // Визг шин (BigSoundBank, CC0): в начале громче, ровно на 0,6–1,45 с.

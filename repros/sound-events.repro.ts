@@ -85,7 +85,7 @@ for (let d = 0; d < EVENT_MAX_DISTANCE; d += 25) {
  */
 for (const [type, config] of Object.entries(VEHICLE_CONFIGS) as Array<[VehicleCategory, typeof VEHICLE_CONFIGS[VehicleCategory]]>) {
   const truck = type.startsWith('kamaz');
-  const engine = truck || type === 'bus' ? 'diesel' : type === 'sports' ? 'synth' : 'petrol';
+  const engine = truck || type === 'bus' ? 'diesel' : type === 'sports' ? 'sport' : 'petrol';
   if ((config.sound.horn === 'air') !== truck || config.sound.airBrake !== truck || config.sound.engine !== engine
     || config.sound.reverseBeep !== (truck || type === 'bus')) {
     fail(`${type}: звуковой профиль ${JSON.stringify(config.sound)}, ожидался мотор ${engine}`);

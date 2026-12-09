@@ -15,7 +15,7 @@ export type VehicleCategory =
  * синтез, пока своей записи нет (спорткар). Записи — src/audio/soundAssets.ts.
  */
 export interface VehicleSoundProfile {
-  engine: 'diesel' | 'petrol' | 'synth';
+  engine: 'diesel' | 'petrol' | 'sport' | 'synth';
   horn: 'air' | 'car';
   /** Шипение пневмотормоза при остановке и отпускании тормоза. */
   airBrake: boolean;

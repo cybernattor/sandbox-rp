@@ -180,7 +180,8 @@ export function engineSampleParams(
   const rpm = Math.min(1, Math.abs(speedKmH) / tops[Math.min(gear, tops.length - 1)]);
   const idle = ENGINE_IDLE_RATE[kind];
   const rate = Math.min(ENGINE_MAX_RATE[kind], idle + (ENGINE_MAX_RATE[kind] - idle) * rpm + (throttle ? 0.05 : 0));
-  const base = kind === 'petrol' ? 0.1 : 0.12;
+  // Запись V8 «горячая»: файл держим без клипа (пик 0,85), недостающие ~7 дБ — здесь.
+  const base = kind === 'petrol' ? 0.1 : kind === 'sport' ? 0.29 : 0.12;
   const load = (throttle ? 0.04 : 0) + rpm * 0.03;
   return {
     rate,

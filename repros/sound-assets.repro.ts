@@ -63,7 +63,7 @@ for (const [, file] of sources.matchAll(/^\| `([^`]+)`/gm)) {
       if (next > gear) drops++;
       if (next === gear && rate < last - 1e-9) fail(`${kind}: тон падает внутри передачи на ${kmh} км/ч`);
       if (rate > ENGINE_MAX_RATE[kind]) fail(`${kind}: тон ${rate} выше предела`);
-      if (!(gain > 0 && gain < 0.25) || !(cutoff > 500)) fail(`${kind}: громкость ${gain}, срез ${cutoff}`);
+      if (!(gain > 0 && gain < 0.5) || !(cutoff > 500)) fail(`${kind}: громкость ${gain}, срез ${cutoff}`);
       gear = next;
       last = rate;
     }

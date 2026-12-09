@@ -64,7 +64,13 @@ for (const [, file] of sources.matchAll(/^\| `([^`]+)`/gm)) {
     if (Math.abs(engineSampleParams(kind, 1, 1).rate - ENGINE_MAX_RATE[kind]) > 1e-9) fail(`${kind}: в красной зоне тон не предельный`);
     if (engineSampleParams(kind, 0.5, 1).gain <= engineSampleParams(kind, 0.5, 0).gain) fail(`${kind}: нагрузка не громче`);
     if (engineSampleParams(kind, 0.5, 1).cutoff <= engineSampleParams(kind, 0.5, 0).cutoff) fail(`${kind}: нагрузка не открывает звук`);
-    if (!(engineSampleParams(kind, 0.5, 1, true).gain < engineSampleParams(kind, 0.5, 1).gain * 0.5)) fail(`${kind}: на переключении мотор не проваливается`);
+    if (!(engineSampleParams(kind, 0.5, 1, true).gain < engineSampleParams(kind, 0.5, 1).gain * 0.9)) fail(`${kind}: на переключении нет просадки`);
+    if (!(engineSampleParams(kind, 0.5, 1, true).gain >= engineSampleParams(kind, 0.5, 1).gain * 0.7)) fail(`${kind}: на переключении звук глохнет`);
+  }
+  for (const kind of ['diesel', 'petrol', 'sport'] as const) {
+    const full = engineSampleParams(kind, 0.7, 0).gain;
+    const shift = engineSampleParams(kind, 0.7, 0, true).gain;
+    if (!(shift < full && shift >= full * 0.7)) fail(`${kind}: на переключении звук глохнет или не проседает вовсе`);
   }
   if (!(engineSampleParams('petrol', 0.8, 1).rate > ENGINE_IDLE_RATE.petrol + 0.3)) fail('легковушка на высоких оборотах почти не раскручивается');
 }

@@ -152,6 +152,9 @@ export const ENGINE_IDLE_RATE: Record<Exclude<EngineSoundKind, 'synth'>, number>
  * @param rpmFrac доля диапазона оборотов 0..1 (0 — холостые)
  * @param load нагрузка мотора 0..1
  */
+/** Во время переключения мотор не глохнет: громкость чуть проседает (было 0,3 — звук «глох» на каждой передаче). */
+export const SHIFT_GAIN = 0.75;
+
 export function engineSampleParams(kind: Exclude<EngineSoundKind, 'synth'>, rpmFrac: number, load: number, shifting = false) {
   const rev = Math.min(1, Math.max(0, rpmFrac));
   const pull = Math.min(1, Math.max(0, load));
@@ -160,7 +163,7 @@ export function engineSampleParams(kind: Exclude<EngineSoundKind, 'synth'>, rpmF
   const base = kind === 'petrol' ? 0.1 : kind === 'sport' ? 0.29 : 0.12;
   return {
     rate: idle + (ENGINE_MAX_RATE[kind] - idle) * rev,
-    gain: (base + pull * 0.04 + rev * 0.03) * (shifting ? 0.3 : 1),
+    gain: (base + pull * 0.04 + rev * 0.03) * (shifting ? SHIFT_GAIN : 1),
     cutoff: 1300 + pull * 1900 + rev * 2500,
   };
 }

@@ -33,6 +33,6 @@ const hudSource = readFileSync(join(root, 'src', 'components', 'HUD.tsx'), 'utf8
 if (/hud-controls-legend|btn-toggle-controls-legend/.test(hudSource)) fail('плашка подсказок клавиш вернулась в HUD');
 if (!/!touchControls && \(\s*<details id="pause-controls-help"/.test(settings)) fail('справочник клавиш не показан в настройках на компьютере');
 const help = readFileSync(join(root, 'src', 'game', 'controlHelp.ts'), 'utf8');
-for (const key of ['Газ', 'Тормоз', 'Задний ход', 'Сесть или выйти']) if (!help.includes(key)) fail(`в справочнике клавиш нет «${key}»`);
+for (const key of ['Газ', 'Тормоз', 'Задний ход', 'Сесть или выйти', 'Задания (Карьера); в скорой и ДПС сирена']) if (!help.includes(key)) fail(`в справочнике клавиш нет «${key}»`);
 
 console.log('pause-settings-screen: OK - пауза короткая, настройки на отдельном экране, мёртвой кнопки на компьютере нет');

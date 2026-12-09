@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SOUND_CREDITS_URL, SOUND_SAMPLES } from '../src/audio/soundAssets';
 import type { SampleAsset } from '../src/audio/soundAssets';
-import { ENGINE_IDLE_RATE, ENGINE_MAX_RATE, engineSampleParams, GEAR_TOPS, makeLoopAfterHead, nextGear } from '../src/audio/soundMath';
+import { ENGINE_IDLE_RATE, ENGINE_MAX_RATE, engineSampleParams, makeLoopAfterHead } from '../src/audio/soundMath';
 
 const fail = (message: string): never => { throw new Error(message); };
 const audioDir = join(dirname(fileURLToPath(import.meta.url)), '../public/audio');
@@ -49,38 +49,24 @@ for (const [, file] of sources.matchAll(/^\| `([^`]+)`/gm)) {
   if (raw <= maxStep) fail('исходный участок уже бесшовный: тест ничего не проверяет');
 }
 
-/** Мотор с коробкой: тон растёт в передаче и падает при переключении, предел не превышен. */
+/** Звук мотора по оборотам: тон растёт с оборотами в пределах, газ открывает звук, на переключении провал. */
 {
-  for (const kind of ['diesel', 'petrol'] as const) {
-    let gear = 0;
-    let last = engineSampleParams(kind, 0, true, 0).rate;
-    let drops = 0;
-    for (let kmh = 0; kmh <= 250; kmh += 1) {
-      const next = nextGear(kind, gear, kmh);
-      const { rate, gain, cutoff } = engineSampleParams(kind, kmh, true, next);
-      if (next < gear) fail(`${kind}: на разгоне передача упала на ${kmh} км/ч`);
-      if (next > gear && !(rate < last)) fail(`${kind}: переключение на ${kmh} км/ч не сбросило тон (${last} -> ${rate})`);
-      if (next > gear) drops++;
-      if (next === gear && rate < last - 1e-9) fail(`${kind}: тон падает внутри передачи на ${kmh} км/ч`);
-      if (rate > ENGINE_MAX_RATE[kind]) fail(`${kind}: тон ${rate} выше предела`);
-      if (!(gain > 0 && gain < 0.25) || !(cutoff > 500)) fail(`${kind}: громкость ${gain}, срез ${cutoff}`);
-      gear = next;
+  for (const kind of ['diesel', 'petrol', 'sport'] as const) {
+    let last = -1;
+    for (let rev = 0; rev <= 1.0001; rev += 0.05) {
+      const { rate, gain, cutoff } = engineSampleParams(kind, rev, 1);
+      if (rate < last) fail(`${kind}: тон падает с ростом оборотов (${rev.toFixed(2)})`);
+      if (rate > ENGINE_MAX_RATE[kind] + 1e-9) fail(`${kind}: тон ${rate} выше предела`);
+      if (!(gain > 0 && gain < 0.5) || !(cutoff > 500)) fail(`${kind}: громкость ${gain}, срез ${cutoff}`);
       last = rate;
     }
-    if (drops !== GEAR_TOPS[kind].length - 1) fail(`${kind}: переключений ${drops}, ждали ${GEAR_TOPS[kind].length - 1}`);
-    if (engineSampleParams(kind, 40, true, 2).gain <= engineSampleParams(kind, 40, false, 2).gain) fail(`${kind}: газ не громче`);
-    if (engineSampleParams(kind, 40, true, 2).cutoff <= engineSampleParams(kind, 40, false, 2).cutoff) fail(`${kind}: газ не открывает звук`);
-    if (!(engineSampleParams(kind, 40, true, 2, true).gain < engineSampleParams(kind, 40, true, 2).gain * 0.5)) fail(`${kind}: на переключении мотор не проваливается`);
-    // Гистерезис: у границы передача не дребезжит туда-сюда.
-    const edge = GEAR_TOPS[kind][0] * 0.92;
-    const up = nextGear(kind, 0, edge + 1);
-    if (nextGear(kind, up, edge - 1) !== up) fail(`${kind}: передача дребезжит у границы`);
-    // Торможение до остановки возвращает первую передачу.
-    if (nextGear(kind, GEAR_TOPS[kind].length - 1, 0) !== 0) fail(`${kind}: после остановки не первая передача`);
+    if (Math.abs(engineSampleParams(kind, 0, 0).rate - ENGINE_IDLE_RATE[kind]) > 1e-9) fail(`${kind}: на холостых тон не холостой`);
+    if (Math.abs(engineSampleParams(kind, 1, 1).rate - ENGINE_MAX_RATE[kind]) > 1e-9) fail(`${kind}: в красной зоне тон не предельный`);
+    if (engineSampleParams(kind, 0.5, 1).gain <= engineSampleParams(kind, 0.5, 0).gain) fail(`${kind}: нагрузка не громче`);
+    if (engineSampleParams(kind, 0.5, 1).cutoff <= engineSampleParams(kind, 0.5, 0).cutoff) fail(`${kind}: нагрузка не открывает звук`);
+    if (!(engineSampleParams(kind, 0.5, 1, true).gain < engineSampleParams(kind, 0.5, 1).gain * 0.5)) fail(`${kind}: на переключении мотор не проваливается`);
   }
-  if (engineSampleParams('petrol', 120, true, nextGear('petrol', 0, 120)).rate <= ENGINE_IDLE_RATE.petrol + 0.3) {
-    fail('легковушка на скорости почти не раскручивается');
-  }
+  if (!(engineSampleParams('petrol', 0.8, 1).rate > ENGINE_IDLE_RATE.petrol + 0.3)) fail('легковушка на высоких оборотах почти не раскручивается');
 }
 
 /** Только MP3: Ogg не играет Safari на iPhone старше iOS 17. */

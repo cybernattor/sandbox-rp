@@ -27,4 +27,12 @@ if (!settings.includes('<SoundMixSliders')) fail('на экране настро
 if (!/touchControls && \(\s*<button id="btn-pause-controls"/.test(settings)) fail('строка сенсорного управления должна зависеть от touchControls');
 if (!/touchControls=\{isTouchDevice\}/.test(app)) fail('App должен передавать touchControls={isTouchDevice}');
 
+// Плашка подсказок клавиш с экрана убрана (закрывала дорогу): справочник живёт в настройках паузы
+// и только на устройствах с клавиатурой.
+const hudSource = readFileSync(join(root, 'src', 'components', 'HUD.tsx'), 'utf8');
+if (/hud-controls-legend|btn-toggle-controls-legend/.test(hudSource)) fail('плашка подсказок клавиш вернулась в HUD');
+if (!/!touchControls && \(\s*<details id="pause-controls-help"/.test(settings)) fail('справочник клавиш не показан в настройках на компьютере');
+const help = readFileSync(join(root, 'src', 'game', 'controlHelp.ts'), 'utf8');
+for (const key of ['Газ', 'Тормоз', 'Задний ход', 'Сесть или выйти']) if (!help.includes(key)) fail(`в справочнике клавиш нет «${key}»`);
+
 console.log('pause-settings-screen: OK - пауза короткая, настройки на отдельном экране, мёртвой кнопки на компьютере нет');

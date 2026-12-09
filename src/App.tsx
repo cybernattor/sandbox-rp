@@ -22,6 +22,7 @@ import { MultiplayerClient } from './network/multiplayerClient';
 import { sound } from './audio/soundEngine';
 import { createAirBrakeState, DEFAULT_SOUND_MIX, distanceVolume, eventAudibility, SoundMix, stepAirBrake } from './audio/soundMath';
 import { HUD } from './components/HUD';
+import { Dashboard } from './components/Dashboard';
 import { MainMenu } from './components/MainMenu';
 import { stepZoom, wheelZoomStep } from './game/cameraZoom';
 import { GameMode, MODE_LABELS, MODE_RULES, START_REPUTATION, MAX_REPUTATION, debtInterest, isSimulationPaused, pedestrianHitPenalty } from './game/gameMode';
@@ -46,6 +47,7 @@ import type { LoadResult } from './game/saveStorage';
 import { VEHICLE_CONFIGS } from './game/vehicleConfigs';
 import { resolveKeyboardPedals } from './game/vehicleDynamics';
 import { reverseBeepOn } from './audio/soundMath';
+import { createDrivetrain, drivetrainSpec, rpmFraction, stepDrivetrain } from './game/drivetrain';
 import { FixedStepAccumulator } from './game/fixedStep';
 import { PoseInterpolator } from './game/renderInterpolation';
 import { randomDriverName } from './game/nameGenerator';
@@ -215,6 +217,7 @@ export default function App() {
   // Input states
   const keysRef = useRef<{ [key: string]: boolean }>({});
   const airBrakeRef = useRef(createAirBrakeState());
+  const drivetrainRef = useRef(createDrivetrain());
   // Analog steering from the touch wheel: -1..1 while held, null when the
   // wheel isn't being touched (steering then falls back to the A/D keys).
   const steerAxisRef = useRef<number | null>(null);
@@ -913,7 +916,15 @@ export default function App() {
         const soundProfile = soundProfileOf(v.type);
         const isBraking = pedals.brake;
         if (stepAirBrake(airBrakeRef.current, isBraking, v.speed, delta) && soundProfile.airBrake) sound.playAirBrake();
-        sound.updateEngine(Math.round(v.speed * 3.6), isThrottle, soundProfile.engine);
+        const drivetrainSpecNow = drivetrainSpec(soundProfile.engine === 'synth' ? 'petrol' : soundProfile.engine, vehicleConfig.maxSpeed);
+        const drive = stepDrivetrain(drivetrainRef.current, drivetrainSpecNow, v.speed * 3.6, isThrottle, delta);
+        v.rpm = Math.round(drive.rpm);
+        v.gear = drive.reverse ? -1 : Math.abs(v.speed) < 0.2 && !isThrottle ? 0 : drive.gear + 1;
+        sound.updateEngine(Math.round(v.speed * 3.6), isThrottle, soundProfile.engine, {
+          rpmFraction: rpmFraction(drivetrainSpecNow, drive.rpm),
+          load: drive.load,
+          shifting: drive.shiftLeft > 0,
+        });
         sound.updateSkid(physicsRef.current.playerSkid > 0, physicsRef.current.playerSkid);
         // Пищит от включённого заднего хода, а не от движения назад: откат после
         // удара или по инерции без педали молчит.
@@ -938,6 +949,7 @@ export default function App() {
         char.x = walkerBody.x;
         char.y = walkerBody.y;
         stepAirBrake(airBrakeRef.current, false, 0, delta);
+        drivetrainRef.current = createDrivetrain();
         // Вышел из машины на заносе: раньше визг шин так и продолжал звучать.
         sound.updateSkid(false);
         sound.updateReverseBeep(false);
@@ -1425,6 +1437,8 @@ export default function App() {
       )}
 
       {isTouchDevice && askToRotate && gameStarted && <RotateDeviceOverlay />}
+
+      {gameStarted && inVehicle && <Dashboard vehicleRef={playerVehicleRef} />}
 
       {/* Primary Game HUD (Exact match to screenshots) */}
       <HUD

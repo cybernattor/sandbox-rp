@@ -15,7 +15,7 @@ export type VehicleCategory =
  * синтез, пока своей записи нет (спорткар). Записи — src/audio/soundAssets.ts.
  */
 export interface VehicleSoundProfile {
-  engine: 'diesel' | 'petrol' | 'synth';
+  engine: 'diesel' | 'petrol' | 'sport' | 'synth';
   horn: 'air' | 'car';
   /** Шипение пневмотормоза при остановке и отпускании тормоза. */
   airBrake: boolean;
@@ -72,6 +72,9 @@ export interface VehicleInstance {
   angularVelocity: number;
   /** Player only: angle (rad) between where the car travels and where it points. */
   slideAngle?: number;
+  /** Player only: engine revs and gear for the HUD (`drivetrain.ts`); gear 0 is neutral, -1 reverse. */
+  rpm?: number;
+  gear?: number;
   color: string;
   health: number; // 0-100
   maxHealth: number;

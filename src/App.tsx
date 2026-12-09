@@ -39,7 +39,7 @@ import { PauseMenu } from './components/PauseMenu';
 import type { MenuTab } from './components/MenuTabBar';
 import type { FeedEvent } from './components/NetworkFeed';
 import { VirtualControls } from './components/VirtualControls';
-import { repairCost } from './game/repair';
+import { atWorkshop, repairBill } from './game/repair';
 import { findEnterableVehicle, findExitSpot } from './game/vehicleEntry';
 import { DEPOT_START } from './game/spawn';
 import { CareerSaveSession, importMessage, writeFailureMessage } from './game/careerSession';
@@ -743,8 +743,9 @@ export default function App() {
   const repairVehicle = useCallback(() => {
     const vehicle = playerVehicleRef.current;
     const char = playerCharRef.current;
-    const bill = repairCost(vehicle.health, vehicle.maxHealth);
     const free = !MODE_RULES[gameModeRef.current].economy;
+    const bill = repairBill(vehicle.health, vehicle.maxHealth,
+      !free && atWorkshop(cityMapRef.current.pois, vehicle.x, vehicle.y));
     if (bill === 0 || (!free && char.money < bill)) return;
     if (!free) char.money -= bill;
     vehicle.health = vehicle.maxHealth;
@@ -1079,7 +1080,7 @@ export default function App() {
 
       // Auto-repair at Workshop
         const workshopPoi = cityMapRef.current.pois.find((p) => p.type === 'workshop');
-        if (workshopPoi && isCar && v.health < 100) {
+        if (workshopPoi && isCar && v.health < 100 && !MODE_RULES[gameModeRef.current].economy) {
         const dWorkshop = Math.hypot(workshopPoi.x - v.x, workshopPoi.y - v.y);
         if (dWorkshop < Math.max(workshopPoi.width, workshopPoi.height) * 0.5) {
           v.health = Math.min(100, v.health + simulationStep * 25);
@@ -1289,7 +1290,8 @@ export default function App() {
       ...current,
       type,
       color,
-      health: 100,
+      // Карьера: гараж меняет машину, но не чинит её, ремонт только платный.
+      health: MODE_RULES[gameModeRef.current].economy ? current.health : 100,
       turnSignal: 'none',
       isSiren: false,
     };

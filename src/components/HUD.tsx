@@ -32,7 +32,7 @@ import { OnlinePanel } from './OnlinePanel';
 import { ConnectionHintBanner } from './ConnectionHintBanner';
 import type { ConnectionHint } from '../network/connectionHint';
 import { CityMap } from '../game/cityMap';
-import { formatRubles, repairCost } from '../game/repair';
+import { atWorkshop, formatRubles, repairBill as repairBillFor } from '../game/repair';
 import { CHIP_BTN, CHIP_IDLE, PANEL, TOOL_BTN, TOOL_GROUP, TOOL_KEY, TOOL_LABEL } from './ui';
 
 interface HUDProps {
@@ -207,7 +207,9 @@ export const HUD: React.FC<HUDProps> = ({
 
   // Service station pricing: the repair button shows the bill for the
   // current damage and greys out when the car is intact or you can't pay.
-  const repairBill = playerVehicle ? repairCost(playerVehicle.health, playerVehicle.maxHealth) : 0;
+  const repairBill = playerVehicle
+    ? repairBillFor(playerVehicle.health, playerVehicle.maxHealth, economy && atWorkshop(cityMap.pois, playerVehicle.x, playerVehicle.y))
+    : 0;
   const needsRepair = repairBill > 0;
   const repairPrice = economy ? repairBill : 0;
   const repairDisabled = !needsRepair || (economy && playerChar.money < repairBill);

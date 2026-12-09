@@ -51,7 +51,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ vehicleRef }) => {
     <div
       id="dashboard"
       aria-hidden="true"
-      className="pointer-events-none fixed bottom-14 left-1/2 z-30 w-56 -translate-x-1/2 select-none pointer-coarse:bottom-2 [@media(max-height:500px)]:w-40"
+      className="pointer-events-none fixed bottom-3 left-1/2 z-30 w-56 -translate-x-1/2 select-none pointer-coarse:bottom-2 [@media(max-height:500px)]:w-40"
     >
       <svg viewBox="0 0 220 120" className="w-full drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)]">
         {/* Подложка: дорога под приборкой бывает любого цвета. */}

@@ -102,24 +102,6 @@ const TOUCH_MISSION_WIDTH = 'max-w-sm landscape:max-w-[min(15rem,34vw)]';
 
 const SIGNAL_ON = 'border-amber-400 bg-amber-400 text-slate-950 animate-pulse';
 
-/** Keyboard reference shown by the controls legend. */
-const CONTROL_HELP: [string, string][] = [
-  ['W / ↑', 'Газ'],
-  ['A / D', 'Руль'],
-  ['S', 'Задний ход'],
-  ['Space / ↓', 'Тормоз'],
-  ['Shift', 'Ручник, дрифт'],
-  ['E', 'Сесть или выйти'],
-  ['Q / Z', 'Поворотники'],
-  ['X', 'Аварийка'],
-  ['H', 'Гудок'],
-  ['L', 'Фары'],
-  ['J', 'Сирена (скорая, ДПС)'],
-  ['R', 'Починить машину'],
-  ['T', 'День или ночь'],
-  ['Колесо, - / =', 'Масштаб'],
-];
-
 /**
  * Dashboard tell-tale for the headlamps, as on a real instrument cluster:
  * low beam is a green lamp with rays angled down, high beam a blue lamp with
@@ -213,7 +195,6 @@ export const HUD: React.FC<HUDProps> = ({
   // Controls legend starts collapsed to a one-line strip — the full key
   // reference is a click away instead of permanently eating a fifth of the
   // screen's height.
-  const [showControlsHelp, setShowControlsHelp] = useState(false);
 
   // On touch, every instrument/action that used to live in a tall bottom
   // "instrument pod" has moved into the compact quickbar right under the
@@ -624,7 +605,8 @@ export const HUD: React.FC<HUDProps> = ({
         )}
       </div>
 
-      {/* 3. BOTTOM ROW: Controls Legend (Left) + Driving Instrument Pod (Right)
+      {/* 3. BOTTOM ROW: Driving Instrument Pod (Right). The key legend that used to sit
+          on the left is gone (it covered the road): the key list lives in the pause menu, Settings.
           Desktop only - on touch this whole block (and the tall instrument
           pod that used to collide with the wheel/pedals) is replaced by the
           compact hud-touch-quickbar above, keeping the bottom strip clear
@@ -632,44 +614,8 @@ export const HUD: React.FC<HUDProps> = ({
       {!isTouchDevice && (
       <div
         id="hud-bottom-row"
-        className="flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2 w-full pointer-events-auto"
+        className="flex flex-col sm:flex-row items-stretch sm:items-end sm:justify-end gap-2 w-full pointer-events-auto"
       >
-        {/* Bottom-Left Controls Helper — collapsed to one line by default;
-            the full key reference is a click away instead of a permanent
-            block of space. */}
-        <div
-          id="hud-controls-legend"
-          className={`ml-28 w-[calc(100%-7rem)] text-[11px] text-slate-300 sm:ml-32 sm:w-full sm:max-w-md ${PANEL}`}
-        >
-          <button
-            id="btn-toggle-controls-legend"
-            onClick={() => setShowControlsHelp((prev) => !prev)}
-            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 focus-visible:outline-2 focus-visible:outline-cyan-400"
-            aria-expanded={showControlsHelp}
-          >
-            <span className="flex min-w-0 items-center gap-2 truncate text-left">
-              <span className="shrink-0 font-display text-xs font-semibold uppercase tracking-widest text-white">Управление</span>
-              {!showControlsHelp && (
-                <span className="truncate text-slate-400">
-                  <kbd className={TOOL_KEY}>W</kbd> газ <kbd className={TOOL_KEY}>S</kbd> назад <kbd className={TOOL_KEY}>Space</kbd> тормоз
-                </span>
-              )}
-            </span>
-            {showControlsHelp ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" /> : <ChevronUp className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
-          </button>
-
-          {showControlsHelp && (
-            <dl className="grid max-h-40 grid-cols-2 gap-x-3 gap-y-1.5 overflow-y-auto border-t border-white/10 px-3 py-2.5 sm:max-h-none">
-              {CONTROL_HELP.map(([key, label]) => (
-                <div key={key} className="flex items-center gap-2">
-                  <dt><kbd className={TOOL_KEY}>{key}</kbd></dt>
-                  <dd className="truncate">{label}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </div>
-
         {/* Bottom-Right Driving Actions + Instrument Pod */}
         <div className="flex flex-col items-stretch gap-1.5 w-full sm:w-80 max-w-full">
           {(inVehicle || canEnterVehicle) && (

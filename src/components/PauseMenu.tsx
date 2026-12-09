@@ -4,6 +4,8 @@ import { MenuTab, MenuTabBar } from './MenuTabBar';
 import { KeyHints } from './MenuPage';
 import { SoundMix } from '../audio/soundMath';
 import { SoundMixSliders } from './SoundMixSliders';
+import { CONTROL_HELP } from '../game/controlHelp';
+import { TOOL_KEY } from './ui';
 
 // Esc menu: same fullscreen shell and top tabs as the map (M), so the two
 // read as pages of one menu. The game stays visible, dimmed, behind it.
@@ -136,6 +138,19 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
                 <span className="flex-1">Счётчик FPS</span>
                 <span className="text-xs text-slate-400">{showFps ? 'вкл' : 'выкл'}</span>
               </button>
+              {!touchControls && (
+                <details id="pause-controls-help" className="border-l-2 border-transparent px-4 py-3 text-sm text-slate-300">
+                  <summary className="cursor-pointer text-sm font-bold uppercase tracking-widest hover:text-white">Клавиши управления</summary>
+                  <dl className="mt-3 grid grid-cols-1 gap-y-1.5 text-xs">
+                    {CONTROL_HELP.map(([key, label]) => (
+                      <div key={key} className="flex items-center gap-2">
+                        <dt className="w-28 shrink-0"><kbd className={TOOL_KEY}>{key}</kbd></dt>
+                        <dd>{label}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              )}
               {touchControls && (
                 <button id="btn-pause-controls" onClick={onOpenControlSettings} className={`${ROW} ${ROW_IDLE}`}>
                   <SlidersHorizontal className="h-4 w-4" /> Сенсорное управление

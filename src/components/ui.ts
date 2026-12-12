@@ -2,9 +2,11 @@
 // border, cyan as the only accent. Colour otherwise means state: green is money
 // or healthy, amber a warning or a lit signal lamp, red damage or unread.
 
-// Not near-black: over the bright map slate-950 at 85% read as a black box. Slate-900 with a soft blur
-// (mouse only: blurring behind many panels costs frames on a phone) matches the blurred menu pages.
-export const PANEL = 'rounded-xl border border-white/10 bg-slate-900/75 shadow-lg shadow-slate-950/30 pointer-fine:backdrop-blur-md';
+// Every surface is `surface` (deep navy, index.css): slate-950 read as black over the map and a lighter slate-900
+// read as grey next to the blue menus, so HUD and menus now share one saturated colour. The blur is mouse-only:
+// blurring behind many panels costs frames on a phone.
+export const SURFACE = 'bg-surface/90';
+export const PANEL = `rounded-xl border border-sky-200/15 ${SURFACE} shadow-lg shadow-slate-950/30 pointer-fine:backdrop-blur-md`;
 
 const INTERACTIVE = 'cursor-pointer transition focus-visible:outline-2 focus-visible:outline-cyan-400 active:scale-[0.97]';
 
@@ -40,11 +42,11 @@ export const CHOICE_IDLE = 'border-white/10 bg-white/5 text-slate-300 hover:bg-w
 export const CHOICE_ACTIVE = 'border-cyan-400 bg-cyan-400/10 text-cyan-300';
 
 /** Chat over the game: each line is a small panel, so it reads on any map colour without a text shadow. */
-export const CHAT_LINE = 'break-words rounded-lg border border-white/10 bg-slate-950/80 px-2.5 py-1 text-[13px] leading-snug text-slate-100';
+export const CHAT_LINE = 'break-words rounded-lg border border-white/10 bg-surface/85 px-2.5 py-1 text-[13px] leading-snug text-slate-100';
 
 /** Touch controls: one shape and typeface; colour only where it is the meaning (gas green, brake red, reverse amber). */
 export const TOUCH_BTN = 'select-none font-display font-bold uppercase tracking-wider text-slate-100 backdrop-blur-sm';
-export const TOUCH_IDLE = 'border-white/15 bg-slate-950/70 active:bg-white/15';
+export const TOUCH_IDLE = 'border-sky-200/20 bg-surface/80 active:bg-white/15';
 export const TOUCH_ON = 'border-cyan-400 bg-cyan-400/20 text-cyan-200';
 export const TOUCH_GAS = 'border-emerald-400/70 bg-emerald-500/15 active:bg-emerald-500/35';
 export const TOUCH_BRAKE = 'border-red-400/70 bg-red-500/15 active:bg-red-500/35';

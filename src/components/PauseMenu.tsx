@@ -54,7 +54,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="pause-menu-title"
-      className="fixed inset-0 z-50 select-none bg-slate-950/80 text-slate-100 backdrop-blur-sm"
+      className="fixed inset-0 z-50 select-none bg-surface/90 text-slate-100 backdrop-blur-sm"
     >
       <MenuTabBar
         active="pause"

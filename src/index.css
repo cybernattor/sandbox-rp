@@ -4,6 +4,8 @@
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --font-display: "Chakra Petch", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+  /* The one surface colour of the whole UI: deep, saturated navy. Menus, HUD panels and chat all use it. */
+  --color-surface: #061028;
 }
 
 /* Used by the on-screen network feed (chat + join/leave toasts). */

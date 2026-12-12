@@ -260,12 +260,12 @@ export const Minimap: React.FC<MinimapProps> = ({
       className={`relative overflow-hidden p-1 ${PANEL}`}
       style={{ width: MAP_SIZE + 8, height: MAP_SIZE + 8 }}
     >
-      <div className="relative w-full h-full bg-slate-900/90 rounded-lg overflow-hidden">
+      <div className="relative w-full h-full bg-surface rounded-lg overflow-hidden">
         <canvas ref={canvasRef} aria-label="Миникарта района" className="block w-full h-full" />
         <button
           id="btn-open-full-map"
           onClick={onOpenFullMap}
-          className={`${CHIP_BTN} absolute bottom-1 right-1 min-h-7 border-white/10 bg-slate-950/85 px-1.5 py-0.5 !text-[10px] text-slate-200 hover:bg-slate-800`}
+          className={`${CHIP_BTN} absolute bottom-1 right-1 min-h-7 border-white/10 bg-surface/90 px-1.5 py-0.5 !text-[10px] text-slate-200 hover:bg-slate-800`}
           title="Открыть карту [M]"
         >
           <span>Карта</span>

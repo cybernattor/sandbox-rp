@@ -201,11 +201,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ vehicleRef }) => {
       data-alert="none"
       className="pointer-events-none fixed bottom-3 left-1/2 z-30 flex -translate-x-1/2 select-none flex-col items-center pointer-coarse:bottom-2"
     >
-      <div ref={warn} className="mb-0.5 hidden rounded bg-slate-950/80 px-2 py-0.5 text-[11px] font-semibold tracking-wide" style={{ display: 'none' }} />
+      <div ref={warn} className="mb-0.5 hidden rounded bg-surface/85 px-2 py-0.5 text-[11px] font-semibold tracking-wide" style={{ display: 'none' }} />
 
       {mode === 'pill' && (
         <div
-          className="flex h-9 items-center gap-2.5 whitespace-nowrap rounded-lg border border-white/10 bg-slate-900/75 px-4 font-mono text-white data-[alert=crit]:border-rose-500"
+          className="flex h-9 items-center gap-2.5 whitespace-nowrap rounded-lg border border-sky-200/15 bg-surface/90 px-4 font-mono text-white data-[alert=crit]:border-rose-500"
           data-alert="none"
         >
           <span ref={pillSpeed} className="min-w-[3ch] text-right text-xl font-bold leading-none tabular-nums">0</span>
@@ -244,7 +244,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ vehicleRef }) => {
           className="block h-auto rounded-xl drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
           style={{ width: dialsWidth }}
         >
-          <rect x={0.5} y={0.5} width={399} height={127} rx={12} fill="rgba(15,23,42,0.75)" stroke="rgba(255,255,255,0.1)" />
+          <rect x={0.5} y={0.5} width={399} height={127} rx={12} fill="rgba(6,16,40,0.9)" stroke="rgba(186,230,253,0.15)" />
           <DialFace cx={64} max={rpmMax / 1000} divisions={rpmMax / 1000} label={(value) => String(Math.round(value))} redFrom={redRpm / rpmMax} />
           <DialFace cx={336} max={speedMax} divisions={4} label={(value) => String(Math.round(value))} />
           <line ref={tachNeedle} x1={64} y1={64} x2={64} y2={64} stroke={ZONE_COLOR.normal} strokeWidth={4} strokeLinecap="round" />

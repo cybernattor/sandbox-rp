@@ -119,7 +119,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   return (
     <div
       id="main-menu-overlay"
-      className="absolute inset-0 z-[150] flex overflow-y-auto bg-slate-950/97 backdrop-blur-sm p-4 select-none"
+      className="absolute inset-0 z-[150] flex overflow-y-auto bg-surface/97 backdrop-blur-sm p-4 select-none"
     >
       {/* m-auto вместо items-center: по центру, пока помещается; выше экрана (телефон в горизонтали) начинается сверху и прокручивается */}
       <div className="m-auto w-full max-w-md flex flex-col items-center text-center gap-5 lg:max-w-6xl lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-x-10 lg:gap-y-6">
@@ -393,7 +393,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           type="button"
           onClick={() => setShowSettings((current) => !current)}
           aria-expanded={showSettings}
-          className={`min-h-11 px-4 py-2 text-sm ${CHIP_BTN} ${CHIP_IDLE} bg-slate-950/85`}
+          className={`min-h-11 px-4 py-2 text-sm ${CHIP_BTN} ${CHIP_IDLE} bg-surface/90`}
         >
           <Settings className="h-4 w-4" />
           Настройки

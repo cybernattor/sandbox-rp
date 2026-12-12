@@ -363,7 +363,7 @@ export const FullMapModal: React.FC<FullMapModalProps> = ({
       />
 
       {/* Map controls, right edge. */}
-      <div className="absolute right-3 top-1/2 flex -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-950/85 shadow-lg sm:right-6">
+      <div className="absolute right-3 top-1/2 flex -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-slate-700 bg-surface/85 shadow-lg sm:right-6">
         <button aria-label="Увеличить карту" onClick={() => zoomBy(1.5)} className="flex h-10 w-10 items-center justify-center hover:bg-slate-800"><Plus className="h-4 w-4" /></button>
         <button aria-label="Уменьшить карту" onClick={() => zoomBy(1 / 1.5)} className="flex h-10 w-10 items-center justify-center border-t border-slate-700 hover:bg-slate-800"><Minus className="h-4 w-4" /></button>
         <button aria-label="Показать меня" onClick={() => focus(playerX, playerY, OPEN_ZOOM)} className="flex h-10 w-10 items-center justify-center border-t border-slate-700 text-cyan-300 hover:bg-slate-800"><Crosshair className="h-4 w-4" /></button>
@@ -373,14 +373,14 @@ export const FullMapModal: React.FC<FullMapModalProps> = ({
 
       {/* Objects list + legend, left edge; hidden by default so the map stays fullscreen. */}
       {showList && (
-        <aside className="absolute bottom-14 left-3 top-20 flex w-[min(18rem,calc(100vw-5.5rem))] flex-col gap-2 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/90 p-3 font-mono text-xs shadow-2xl sm:left-6">
+        <aside className="absolute bottom-14 left-3 top-20 flex w-[min(18rem,calc(100vw-5.5rem))] flex-col gap-2 overflow-y-auto rounded-xl border border-slate-700 bg-surface/90 p-3 font-mono text-xs shadow-2xl sm:left-6">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Объекты города ({cityMap.pois.length})</div>
           {cityMap.pois.map((poi) => (
             <button
               key={poi.id}
               onClick={() => selectPoi(poi)}
               aria-pressed={selectedPoi?.id === poi.id}
-              className={`block w-full space-y-1 rounded-lg border p-2 text-left ${selectedPoi?.id === poi.id ? 'border-amber-500 bg-amber-950/50' : 'border-slate-800 bg-slate-900/80 hover:border-slate-600'}`}
+              className={`block w-full space-y-1 rounded-lg border p-2 text-left ${selectedPoi?.id === poi.id ? 'border-amber-500 bg-amber-950/50' : 'border-slate-800 bg-surface/80 hover:border-slate-600'}`}
             >
               <div className="flex items-center gap-1.5 font-bold text-slate-200">
                 <div className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: poi.color }} />
@@ -401,7 +401,7 @@ export const FullMapModal: React.FC<FullMapModalProps> = ({
 
       {/* Selected object card. */}
       {selectedPoi && (
-        <div className="absolute bottom-14 left-1/2 w-[min(24rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-xl border border-amber-500/60 bg-slate-950/90 p-3 shadow-2xl">
+        <div className="absolute bottom-14 left-1/2 w-[min(24rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-xl border border-amber-500/60 bg-surface/90 p-3 shadow-2xl">
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="font-bold text-amber-200">{selectedPoi.nameRu}</div>

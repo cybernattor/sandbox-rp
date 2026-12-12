@@ -37,7 +37,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     role="dialog"
     aria-modal="true"
     aria-labelledby={`${id}-title`}
-    className="fixed inset-0 z-50 bg-slate-950/85 text-slate-100 backdrop-blur-sm"
+    className="fixed inset-0 z-50 bg-surface/90 text-slate-100 backdrop-blur-sm"
   >
     <MenuTabBar
       active={active}

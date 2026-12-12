@@ -5,6 +5,7 @@ import { Truck, Users, Gamepad2, Wrench, Briefcase, Moon, Volume2, VolumeX, Sett
 import { SoundMix } from '../audio/soundMath';
 import { SoundMixSliders } from './SoundMixSliders';
 import { SOUND_CREDITS_URL } from '../audio/soundAssets';
+import { CHIP_BTN, CHIP_IDLE, CHOICE, CHOICE_ACTIVE, CHOICE_IDLE, FIELD, PANEL, PRIMARY_BTN_LARGE, SECTION_TITLE, TAG, TAG_LINK } from './ui';
 
 interface MainMenuProps {
   isTouchDevice: boolean;
@@ -118,7 +119,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   return (
     <div
       id="main-menu-overlay"
-      className="absolute inset-0 z-[150] flex overflow-y-auto bg-slate-950/97 backdrop-blur-sm p-4 select-none"
+      className="absolute inset-0 z-[150] flex overflow-y-auto bg-surface/97 backdrop-blur-sm p-4 select-none"
     >
       {/* m-auto вместо items-center: по центру, пока помещается; выше экрана (телефон в горизонтали) начинается сверху и прокручивается */}
       <div className="m-auto w-full max-w-md flex flex-col items-center text-center gap-5 lg:max-w-6xl lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-x-10 lg:gap-y-6">
@@ -135,8 +136,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
         {/* Title */}
         <div className="flex flex-col items-center gap-2 lg:col-start-2 lg:row-start-1">
-          <div className="p-3 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-600 shadow-2xl shadow-orange-950/50">
-            <Truck className="w-10 h-10 text-white" />
+          <div className="p-3 rounded-xl border border-cyan-400/40 bg-cyan-400/10">
+            <Truck className="w-10 h-10 text-cyan-300" />
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-100 tracking-tight">
             Sandbox <span className="text-cyan-400">RP</span>
@@ -164,16 +165,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => onGameModeChange(mode)}
-                className={`flex flex-col items-center gap-1 rounded-xl border px-3 py-2 text-center transition touch-manipulation cursor-pointer ${
-                  selected
-                    ? 'border-emerald-400 bg-emerald-950/60 shadow-[0_0_20px_rgba(16,185,129,0.15)]'
-                    : 'border-slate-700 bg-slate-900/60 hover:border-slate-500'
-                }`}
+                className={`flex flex-col items-center gap-1 touch-manipulation ${CHOICE} ${selected ? CHOICE_ACTIVE : CHOICE_IDLE}`}
               >
-                <span className={`flex items-center gap-1.5 text-sm font-extrabold ${selected ? 'text-emerald-300' : 'text-slate-300'}`}>
+                <span className="flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-widest">
                   <Icon className="h-4 w-4" /> {MODE_LABELS[mode].title}
                 </span>
-                <span className="text-[11px] text-slate-400">{MODE_LABELS[mode].blurb}</span>
+                <span className="text-[11px] font-normal text-slate-400">{MODE_LABELS[mode].blurb}</span>
               </button>
             );
           })}
@@ -181,20 +178,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
         {/* Feature badges */}
         <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-300 lg:col-start-1 lg:row-start-2 lg:content-start">
-          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/80 border border-slate-700/80">
-            <Briefcase className="w-3 h-3 text-amber-400" /> Задания
+          <span className={TAG}>
+            <Briefcase className="w-3 h-3 text-slate-400" /> Задания
           </span>
-          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/80 border border-slate-700/80">
-            <Wrench className="w-3 h-3 text-cyan-400" /> Гараж
+          <span className={TAG}>
+            <Wrench className="w-3 h-3 text-slate-400" /> Гараж
           </span>
-          <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/80 border border-slate-700/80">
-            <Moon className="w-3 h-3 text-indigo-400" /> День/Ночь
+          <span className={TAG}>
+            <Moon className="w-3 h-3 text-slate-400" /> День/Ночь
           </span>
         </div>
 
         {/* Player identity is chosen before joining the multiplayer server. */}
-        <div className="w-full max-w-xs space-y-2 rounded-2xl border border-slate-800 bg-slate-900/60 p-5 text-left lg:col-start-3 lg:row-start-1 lg:row-span-2 lg:max-w-none lg:justify-self-stretch">
-          <label htmlFor="main-menu-player-name" className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+        <div className={`w-full max-w-xs space-y-2 p-5 text-left lg:col-start-3 lg:row-start-1 lg:row-span-2 lg:max-w-none lg:justify-self-stretch ${PANEL}`}>
+          <label htmlFor="main-menu-player-name" className={`flex items-center gap-2 ${SECTION_TITLE}`}>
             <UserRound className="h-4 w-4 text-cyan-400" /> Имя игрока
           </label>
           <input
@@ -205,7 +202,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             maxLength={18}
             placeholder="Дальнобойщик..."
             autoComplete="nickname"
-            className="w-full select-text rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-cyan-500"
+            className={`w-full select-text ${FIELD}`}
           />
         </div>
 
@@ -229,7 +226,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 if (!e.nativeEvent.isTrusted) return;
                 onPlay(resumable ? 'continue' : 'new');
               }}
-              className="w-full min-h-14 flex items-center justify-center gap-2 text-lg font-extrabold rounded-2xl shadow-2xl transition-all touch-manipulation cursor-pointer bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black active:scale-95"
+              className={`touch-manipulation ${PRIMARY_BTN_LARGE}`}
             >
               <Play className="h-4 w-4 fill-current" aria-hidden="true" /> {resumable ? 'Продолжить' : 'Играть'}
             </button>
@@ -256,7 +253,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   id="btn-new-game-cancel"
                   type="button"
                   onClick={() => setConfirmNew(false)}
-                  className="min-h-11 flex-1 rounded-lg border border-slate-600 px-3 font-bold text-slate-200 hover:bg-slate-800 touch-manipulation"
+                  className={`min-h-11 flex-1 px-3 touch-manipulation ${CHIP_BTN} ${CHIP_IDLE}`}
                 >
                   Отмена
                 </button>
@@ -267,7 +264,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               id="btn-new-game"
               type="button"
               onClick={() => setConfirmNew(true)}
-              className="min-h-11 rounded-xl border border-slate-700 bg-slate-900/80 px-4 text-sm font-bold text-slate-200 transition hover:border-red-400 hover:text-red-200 touch-manipulation"
+              className={`min-h-11 px-4 touch-manipulation ${CHIP_BTN} ${CHIP_IDLE} hover:!border-red-400/60 hover:!text-red-200`}
             >
               Новая игра
             </button>
@@ -279,11 +276,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 type="button"
                 disabled={saveInfo.status !== 'ok'}
                 onClick={() => setSaveMessage(onExportSave())}
-                className="flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 px-3 text-slate-300 transition hover:border-cyan-500 hover:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 touch-manipulation"
+                className={`min-h-10 px-3 touch-manipulation ${CHIP_BTN} ${CHIP_IDLE}`}
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" /> Скачать сохранение
               </button>
-              <label className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 px-3 text-slate-300 transition hover:border-cyan-500 hover:text-cyan-300 focus-within:outline focus-within:outline-2 focus-within:outline-cyan-400 touch-manipulation">
+              <label className={`min-h-10 px-3 focus-within:outline-2 focus-within:outline-cyan-400 touch-manipulation ${CHIP_BTN} ${CHIP_IDLE}`}>
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" /> Загрузить
                 <input
                   id="input-save-import"
@@ -307,7 +304,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         {/* Rotating tip */}
         <div
           key={tipIndex}
-          className="animate-[fadeIn_0.3s_ease-out] flex items-center gap-2 text-xs text-slate-300 bg-slate-900/70 border border-slate-800 rounded-lg px-3 py-2 min-h-10 max-w-sm lg:col-start-2 lg:row-start-3 lg:justify-self-center"
+          className={`animate-[fadeIn_0.3s_ease-out] flex min-h-10 max-w-sm items-center gap-2 px-3 py-2 text-xs text-slate-300 lg:col-start-2 lg:row-start-3 lg:justify-self-center ${PANEL}`}
         >
           <Volume2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           <span>{tips[tipIndex]}</span>
@@ -323,37 +320,37 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             href="https://github.com/cybernattor/sandbox-rp"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/80 transition hover:border-cyan-500 hover:text-cyan-300"
+            className={TAG_LINK}
           >
             <Github className="w-3.5 h-3.5" /> Исходный код на GitHub
           </a>
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/80">
-            <Scale className="w-3.5 h-3.5 text-amber-400" /> Лицензия GPL-3.0
+          <span className={TAG}>
+            <Scale className="w-3.5 h-3.5 text-slate-400" /> Лицензия GPL-3.0
           </span>
           <a
             id="link-sound-credits"
             href={SOUND_CREDITS_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/80 transition hover:border-cyan-500 hover:text-cyan-300"
+            className={TAG_LINK}
           >
-            <Music className="w-3.5 h-3.5 text-cyan-400" /> Авторы звуков
+            <Music className="w-3.5 h-3.5 text-slate-400" /> Авторы звуков
           </a>
         </div>
       </div>
 
       <div className="fixed bottom-4 right-4 z-10 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2 pb-[env(safe-area-inset-bottom)] sm:bottom-6 sm:right-6 sm:pb-0">
         {showSettings && (
-          <section className="w-64 max-w-full max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900/95 p-4 text-left shadow-2xl shadow-black/40">
+          <section className={`w-64 max-w-full max-h-[calc(100dvh-6rem)] overflow-y-auto p-4 text-left ${PANEL}`}>
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-200">
-                {isMuted ? <VolumeX className="h-4 w-4 text-rose-400" /> : <Volume2 className="h-4 w-4 text-cyan-400" />}
+              <h2 className={`flex items-center gap-2 ${SECTION_TITLE}`}>
+                {isMuted ? <VolumeX className="h-4 w-4 text-slate-400" /> : <Volume2 className="h-4 w-4 text-slate-400" />}
                 Звук
               </h2>
               <button
                 type="button"
                 onClick={onToggleMute}
-                className="rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 transition hover:border-cyan-500 hover:text-cyan-300"
+                className={`px-2 py-1 ${CHIP_BTN} ${CHIP_IDLE}`}
                 aria-pressed={isMuted}
               >
                 {isMuted ? 'Включить' : 'Выключить'}
@@ -379,13 +376,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               className="mt-3"
               labelClassName="w-24 text-xs text-slate-400"
             />
-            <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-800 pt-3">
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
               <span className="text-xs text-slate-300">Показывать FPS</span>
               <button
                 type="button"
                 onClick={onToggleFps}
                 aria-pressed={showFps}
-              className={`rounded-lg border px-2 py-1 text-xs transition ${showFps ? 'border-emerald-500/60 text-emerald-300' : 'border-slate-700 text-slate-500'}`}
+              className={`px-2 py-1 ${CHIP_BTN} ${showFps ? 'border-cyan-400 bg-cyan-400/10 text-cyan-300' : CHIP_IDLE}`}
               >
                 {showFps ? 'Вкл' : 'Выкл'}
               </button>
@@ -396,7 +393,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           type="button"
           onClick={() => setShowSettings((current) => !current)}
           aria-expanded={showSettings}
-          className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-2 text-sm font-bold text-slate-300 shadow-lg transition hover:border-cyan-500 hover:text-cyan-300"
+          className={`min-h-11 px-4 py-2 text-sm ${CHIP_BTN} ${CHIP_IDLE} bg-surface/90`}
         >
           <Settings className="h-4 w-4" />
           Настройки

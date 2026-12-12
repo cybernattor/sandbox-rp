@@ -91,7 +91,7 @@ const QUICK_BTN =
   'flex h-11 w-11 flex-col items-center justify-center gap-0.5 rounded-lg border text-[10px] font-semibold leading-none shadow-lg cursor-pointer select-none';
 
 /** Touch buttons float straight over the game, so they carry the panel surface. */
-const TOUCH_IDLE = 'border-white/10 bg-slate-950/85 text-slate-200';
+const TOUCH_IDLE = 'border-white/10 bg-surface/90 text-slate-200';
 const TOUCH_MENU_BTN = `${TOOL_BTN} min-h-11 bg-white/5`;
 
 /**

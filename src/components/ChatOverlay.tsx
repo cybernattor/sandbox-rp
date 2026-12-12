@@ -3,6 +3,7 @@ import { Send, Settings, X } from 'lucide-react';
 import { ChatMessage, RemotePlayer } from '../types';
 import { nameColorForId } from '../game/nameGenerator';
 import { CHAT_MAX_LENGTH, submitChatLine } from '../game/chatInput';
+import { CHAT_LINE, PANEL } from './ui';
 
 interface ChatOverlayProps {
   status: 'disconnected' | 'connecting' | 'connected';
@@ -22,8 +23,8 @@ const HISTORY_LINES = 10;
 const TOUCH_HISTORY_LINES = 4;
 
 /**
- * Open chat, Minecraft-style: no window, just the recent history as plain
- * lines over the game and an input strip under them, in the same corner where
+ * Open chat: the recent history as small panels over the game and an input
+ * panel under them (same look as the HUD, see ui.ts), in the same corner where
  * the closed chat's lines appear (HUD renders it in the feed slot). Enter
  * sends and closes; Esc closes.
  */
@@ -58,7 +59,7 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
   return (
     <div
       id="chat-overlay"
-      className={`pointer-events-auto flex flex-col font-mono leading-snug ${
+      className={`pointer-events-auto flex flex-col ${
         isTouchDevice ? 'fixed z-40 w-auto text-sm' : 'w-full text-[13px] sm:max-w-md'
       }`}
       style={isTouchDevice ? {
@@ -67,18 +68,18 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
         right: 'max(env(safe-area-inset-right), 0.5rem)',
       } : undefined}
     >
-      <div ref={historyRef} className={`${isTouchDevice ? 'max-h-28' : 'max-h-60'} overflow-y-auto`}>
+      <div ref={historyRef} className={`${isTouchDevice ? 'max-h-28' : 'max-h-60'} flex flex-col gap-1 overflow-y-auto`}>
         {lines.length === 0 ? (
-          <div className="chat-line bg-black/40 px-1.5 py-0.5 text-slate-400">
+          <div className={`${CHAT_LINE} text-slate-400`}>
             {status === 'connected' ? `В эфире ${onlineCount + 1}. Напишите первым.` : 'Нет связи с сервером.'}
           </div>
         ) : lines.map((message) => (
-          <div key={message.id} className="chat-line break-words bg-black/40 px-1.5 py-0.5 text-white">
-            <span style={{ color: nameColorForId(message.playerId) }}>&lt;{message.name}&gt;</span> {message.text}
+          <div key={message.id} className={CHAT_LINE}>
+            <span className="font-semibold" style={{ color: nameColorForId(message.playerId) }}>{message.name}</span> {message.text}
           </div>
         ))}
       </div>
-      <form onSubmit={submit} className={`mt-1 flex items-center bg-black/55 ${isTouchDevice ? 'min-h-11' : ''}`}>
+      <form onSubmit={submit} className={`mt-1 flex items-center ${PANEL} ${isTouchDevice ? 'min-h-11' : ''}`}>
         <input
           ref={inputRef}
           id="chat-overlay-input"
@@ -90,7 +91,7 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
           aria-label="Сообщение в чат"
           enterKeyHint="send"
           placeholder={isTouchDevice ? `${playerName}: сообщение` : `${playerName}: Enter — отправить, Esc — закрыть`}
-          className="chat-line min-w-0 flex-1 bg-transparent px-1.5 py-1 text-white caret-white outline-none placeholder:text-white/35"
+          className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-slate-100 caret-cyan-400 outline-none placeholder:text-slate-500"
         />
         {isTouchDevice && (
           <>
@@ -106,7 +107,7 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
               type="button"
               id="chat-overlay-close"
               onClick={onClose}
-              className="flex h-11 w-11 items-center justify-center text-white/70 active:bg-white/10"
+              className="flex h-11 w-11 items-center justify-center text-slate-400 active:bg-white/10"
               aria-label="Закрыть чат"
             >
               <X className="h-5 w-5" />
@@ -116,7 +117,7 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
         <button
           type="button"
           onClick={onOpenNetworkSettings}
-          className="px-1.5 text-white/40 hover:text-white"
+          className="px-2.5 text-slate-500 hover:text-slate-200"
           aria-label="Настройки рации"
           title="Комнаты и игроки"
         >

@@ -4,6 +4,8 @@
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --font-display: "Chakra Petch", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+  /* The one surface colour of the whole UI: deep, saturated navy. Menus, HUD panels and chat all use it. */
+  --color-surface: #061028;
 }
 
 /* Used by the on-screen network feed (chat + join/leave toasts). */
@@ -23,12 +25,6 @@
     opacity: 0;
     transform: translateY(4px);
   }
-}
-
-/* Chat lines over the game (Minecraft-style): a hard 1px text shadow keeps
-   them readable on any background without a card around them. */
-.chat-line {
-  text-shadow: 1px 1px 0 rgb(0 0 0 / 75%);
 }
 
 @keyframes hazardBlink {

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowDown, Volume2, ParkingSquare, Car, Zap, Footprints } from 'lucide-react';
-import { PANEL } from './ui';
+import { PANEL, TOUCH_BTN, TOUCH_BRAKE, TOUCH_GAS, TOUCH_IDLE, TOUCH_ON, TOUCH_REVERSE } from './ui';
 
 interface VirtualControlsProps {
   /** Discrete pedal/button inputs. Steering is handled separately via onSteerChange. */
@@ -467,7 +467,7 @@ const PedalButton: React.FC<PedalButtonProps> = ({ id, label, className, icon, o
 };
 
 const SMALL_BTN =
-  'h-12 w-12 rounded-full border text-white flex items-center justify-center shadow-xl select-none';
+  `h-12 w-12 rounded-xl border flex items-center justify-center ${TOUCH_BTN}`;
 
 export const VirtualControls: React.FC<VirtualControlsProps> = ({
   onInput,
@@ -650,8 +650,8 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
               {inVehicle && <button
                 id="vbtn-cruise"
                 onClick={toggleCruise}
-                className={`pointer-events-auto ${SMALL_BTN} flex-col text-[10px] font-bold font-mono leading-none ${
-                  cruise ? 'border-emerald-300 bg-emerald-600' : 'border-slate-500 bg-slate-800/60'
+                className={`pointer-events-auto ${SMALL_BTN} flex-col text-[10px] leading-none ${
+                  cruise ? TOUCH_ON : TOUCH_IDLE
                 }`}
                 aria-pressed={cruise}
                 aria-label="Автогаз"
@@ -666,7 +666,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
                 label="Подать сигнал"
                 haptic={5}
                 onActiveChange={(active) => onInput('horn', active)}
-                className={`${SMALL_BTN} border-amber-500 bg-amber-600/60 active:bg-amber-500`}
+                className={`${SMALL_BTN} ${TOUCH_IDLE}`}
                 icon={<Volume2 className="h-5 w-5" />}
               />
               <PedalButton
@@ -674,7 +674,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
                 label="Ручник / Дрифт"
                 haptic={15}
                 onActiveChange={(active) => onInput('handbrake', active)}
-                className={`${SMALL_BTN} border-slate-500 bg-slate-800/60 active:bg-rose-600`}
+                className={`${SMALL_BTN} ${TOUCH_IDLE}`}
                 icon={<ParkingSquare className="h-5 w-5" />}
               />
                 </>
@@ -688,7 +688,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
                 label="Бег"
                 haptic={10}
                 onActiveChange={(active) => onInput('handbrake', active)}
-                className="flex h-24 w-24 flex-col items-center justify-center rounded-2xl border border-cyan-500 bg-cyan-700/60 font-mono text-sm font-bold text-white shadow-xl active:bg-cyan-500"
+                className={`flex h-24 w-24 flex-col items-center justify-center rounded-xl border text-sm ${TOUCH_BTN} ${TOUCH_ON} active:bg-cyan-400/40`}
                 icon={
                   <>
                     <Footprints className="h-7 w-7" />
@@ -713,8 +713,8 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
                   if (e.detail === 0) toggleReverse();
                 }}
                 style={{ touchAction: 'none' }}
-                className={`pointer-events-auto flex h-14 w-14 items-center justify-center rounded-2xl border font-mono text-xl font-bold text-white shadow-xl select-none ${
-                  reverse ? 'border-amber-300 bg-amber-600 ring-2 ring-amber-300/60' : 'border-slate-500 bg-slate-800/60'
+                className={`pointer-events-auto flex h-14 w-14 items-center justify-center rounded-xl border text-xl ${TOUCH_BTN} ${
+                  reverse ? TOUCH_REVERSE : TOUCH_IDLE
                 }`}
                 aria-pressed={reverse}
                 aria-label="Задний ход"
@@ -730,7 +730,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
                   onInput('brake', active);
                   syncThrottle();
                 }}
-                className="flex h-[72px] w-[72px] flex-col items-center justify-center gap-0.5 rounded-2xl border border-rose-600 bg-rose-700/60 font-mono text-[11px] font-bold leading-tight text-white shadow-xl active:bg-rose-600"
+                className={`flex h-[72px] w-[72px] flex-col items-center justify-center gap-0.5 rounded-xl border text-[11px] leading-tight ${TOUCH_BTN} ${TOUCH_BRAKE}`}
                 icon={
                   <>
                     <ArrowDown className="h-5 w-5" />
@@ -746,10 +746,8 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
                   throttle.current.gas = active;
                   syncThrottle();
                 }}
-                className={`flex h-24 w-24 flex-col items-center justify-center rounded-2xl border font-mono text-sm font-bold text-white shadow-xl ${
-                  reverse
-                    ? 'border-amber-400 bg-amber-600/60 active:bg-amber-500'
-                    : 'border-emerald-500 bg-emerald-600/60 active:bg-emerald-500'
+                className={`flex h-24 w-24 flex-col items-center justify-center rounded-xl border text-sm ${TOUCH_BTN} ${
+                  reverse ? TOUCH_REVERSE : TOUCH_GAS
                 }`}
                 icon={
                   <>
@@ -794,7 +792,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
             <button
               id="vctrl-scale-auto"
               onClick={() => updateLayout({ scale: 'auto' })}
-              className={`min-h-11 flex-1 rounded-lg font-mono ${
+              className={`min-h-11 flex-1 rounded-lg font-semibold ${
                 layout.scale === 'auto' ? 'bg-cyan-600 font-bold text-white' : 'bg-slate-800 text-slate-300'
               }`}
             >
@@ -804,7 +802,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
               <button
                 key={s}
                 onClick={() => updateLayout({ scale: s })}
-                className={`min-h-11 flex-1 rounded-lg font-mono ${
+                className={`min-h-11 flex-1 rounded-lg font-semibold ${
                   layout.scale === s ? 'bg-cyan-600 font-bold text-white' : 'bg-slate-800 text-slate-300'
                 }`}
               >

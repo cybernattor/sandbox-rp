@@ -205,7 +205,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ vehicleRef }) => {
 
       {mode === 'pill' && (
         <div
-          className="flex h-9 items-center gap-2.5 whitespace-nowrap rounded-full border border-white/10 bg-slate-950/80 px-4 font-mono text-white data-[alert=crit]:border-rose-500"
+          className="flex h-9 items-center gap-2.5 whitespace-nowrap rounded-lg border border-white/10 bg-slate-900/75 px-4 font-mono text-white data-[alert=crit]:border-rose-500"
           data-alert="none"
         >
           <span ref={pillSpeed} className="min-w-[3ch] text-right text-xl font-bold leading-none tabular-nums">0</span>
@@ -241,10 +241,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ vehicleRef }) => {
         {toggleButton('absolute left-1/2 top-0.5 z-10 -translate-x-1/2')}
         <svg
           viewBox="0 0 400 128"
-          className="block h-auto rounded-2xl drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)]"
+          className="block h-auto rounded-xl drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
           style={{ width: dialsWidth }}
         >
-          <rect x={0} y={0} width={400} height={128} rx={16} fill="rgba(2,6,23,0.55)" />
+          <rect x={0.5} y={0.5} width={399} height={127} rx={12} fill="rgba(15,23,42,0.75)" stroke="rgba(255,255,255,0.1)" />
           <DialFace cx={64} max={rpmMax / 1000} divisions={rpmMax / 1000} label={(value) => String(Math.round(value))} redFrom={redRpm / rpmMax} />
           <DialFace cx={336} max={speedMax} divisions={4} label={(value) => String(Math.round(value))} />
           <line ref={tachNeedle} x1={64} y1={64} x2={64} y2={64} stroke={ZONE_COLOR.normal} strokeWidth={4} strokeLinecap="round" />

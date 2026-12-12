@@ -15,8 +15,11 @@ export const TOOL_KEY = 'rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px
 /** A button standing on a panel (instrument pod, menu pages). */
 export const CHIP_BTN = `flex items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${INTERACTIVE}`;
 export const CHIP_IDLE = 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white';
+const PRIMARY_BASE = `flex items-center justify-center gap-2 rounded-lg bg-cyan-400 font-bold uppercase tracking-widest text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 ${INTERACTIVE}`;
 /** The one main action of a menu page. */
-export const PRIMARY_BTN = `flex items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 text-xs font-bold uppercase tracking-widest text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 ${INTERACTIVE}`;
+export const PRIMARY_BTN = `${PRIMARY_BASE} px-4 py-2.5 text-xs`;
+/** The same button for the main menu's «Играть»: bigger, still the only filled one. */
+export const PRIMARY_BTN_LARGE = `${PRIMARY_BASE} min-h-14 w-full px-6 text-sm`;
 
 /** List rows on menu pages, the same as the pause menu rows. */
 export const ROW = 'border-l-2 transition-colors';
@@ -24,3 +27,15 @@ export const ROW_IDLE = 'border-transparent bg-white/[0.03] hover:border-cyan-40
 export const ROW_ACTIVE = 'border-cyan-400 bg-cyan-400/10';
 export const SECTION_TITLE = 'font-display text-xs font-semibold uppercase tracking-widest text-slate-400';
 export const FIELD = 'min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none';
+
+/** A small label on a panel: footer links, feature tags. Square-ish like every other control, not a pill. */
+export const TAG = 'flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300';
+export const TAG_LINK = `${TAG} cursor-pointer transition hover:border-cyan-400/60 hover:text-cyan-300`;
+
+/** A choice among several (game mode): the selected one takes the cyan accent, never a second colour. */
+export const CHOICE = `rounded-xl border px-3 py-2 text-center ${INTERACTIVE}`;
+export const CHOICE_IDLE = 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10';
+export const CHOICE_ACTIVE = 'border-cyan-400 bg-cyan-400/10 text-cyan-300';
+
+/** Chat over the game: each line is a small panel, so it reads on any map colour without a text shadow. */
+export const CHAT_LINE = 'break-words rounded-lg border border-white/10 bg-slate-950/80 px-2.5 py-1 text-[13px] leading-snug text-slate-100';

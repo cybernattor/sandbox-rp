@@ -25,12 +25,6 @@
   }
 }
 
-/* Chat lines over the game (Minecraft-style): a hard 1px text shadow keeps
-   them readable on any background without a card around them. */
-.chat-line {
-  text-shadow: 1px 1px 0 rgb(0 0 0 / 75%);
-}
-
 @keyframes hazardBlink {
   50% {
     background-color: rgb(220 38 38);

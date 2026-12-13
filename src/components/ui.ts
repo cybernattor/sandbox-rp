@@ -42,7 +42,7 @@ export const CHOICE_IDLE = 'border-white/10 bg-white/5 text-slate-300 hover:bg-w
 export const CHOICE_ACTIVE = 'border-cyan-400 bg-cyan-400/10 text-cyan-300';
 
 /** Chat over the game: each line is a small panel, so it reads on any map colour without a text shadow. */
-export const CHAT_LINE = 'break-words rounded-lg border border-white/10 bg-surface/85 px-2.5 py-1 text-[13px] leading-snug text-slate-100';
+export const CHAT_LINE = 'w-fit max-w-full break-words rounded-lg border border-white/10 bg-surface/85 px-2.5 py-1 text-[13px] leading-snug text-slate-100';
 
 /** Touch controls: one shape and typeface; colour only where it is the meaning (gas green, brake red, reverse amber). */
 export const TOUCH_BTN = 'select-none font-display font-bold uppercase tracking-wider text-slate-100 backdrop-blur-sm';

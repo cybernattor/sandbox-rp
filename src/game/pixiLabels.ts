@@ -1,4 +1,4 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { CanvasTextMetrics, Container, Graphics, Text } from 'pixi.js';
 import { PlayerCharacter, RemotePlayer, VehicleInstance } from '../types';
 import { VEHICLE_CONFIGS } from './vehicleConfigs';
 import { nameColorForId } from './nameGenerator';
@@ -24,7 +24,7 @@ export class LabelOverlay {
   private readonly nameLabels = new Map<string, Text>();
   private readonly nameHealthBars = new Map<string, Graphics>();
   private readonly speechBubbles = new Map<string, { bg: Graphics; text: Text }>();
-  private readonly chatBubbleViews = new Map<string, { bg: Graphics; text: Text }>();
+  private readonly chatBubbleViews = new Map<string, { bg: Graphics; text: Text; textWidth: number }>();
 
   public updatePlayerCharacterLabel(playerChar: PlayerCharacter) {
     let label = this.nameLabels.get(PLAYER_CHARACTER_LABEL_ID);
@@ -222,10 +222,14 @@ export class LabelOverlay {
         text.anchor.set(0.5, 0);
         const bg = new Graphics();
         this.speechLayer.addChild(bg, text);
-        view = { bg, text };
+        // Text.width при переносе строк и выравнивании по центру всегда равен
+        // wordWrapWidth (150): «тест» получал такой же длинный пузырь, как
+        // сообщение в три строки. Рамку берём по самой длинной строке.
+        const textWidth = CanvasTextMetrics.measureText(b.text, text.style).maxLineWidth;
+        view = { bg, text, textWidth };
         this.chatBubbleViews.set(key, view);
       }
-      const w = view.text.width + CHAT_BUBBLE_PAD_X * 2;
+      const w = view.textWidth + CHAT_BUBBLE_PAD_X * 2;
       const h = view.text.height + CHAT_BUBBLE_PAD_Y * 2;
       const top = bottom - h;
       view.bg.clear();

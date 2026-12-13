@@ -600,9 +600,6 @@ export const HUD: React.FC<HUDProps> = ({
             status={multiplayerStatus}
             roomId={roomId}
             remotePlayers={remotePlayers}
-            isTouchDevice={isTouchDevice}
-            unreadChat={unreadChat}
-            onOpenChat={onOpenMultiplayer}
           />
         )}
       </div>

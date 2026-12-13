@@ -15,6 +15,7 @@ import {
 import { CityMap } from './game/cityMap';
 import { constrainGroundToGradeStructures, constrainVehicleToGradeStructure, constrainWalkerToGradeStructure, updateGradeLevel } from './game/gradeSeparation';
 import { PhysicsEngine, wrapAngle } from './game/physics';
+import { resolveRemoteContact } from './game/remoteContact';
 import { TrafficAI } from './game/trafficAI';
 import { MissionManager } from './game/missions';
 import type { PixiGameRenderer } from './game/pixiRenderer';
@@ -148,6 +149,8 @@ export default function App() {
   // Player State
   // Играет ли сейчас сирена в наушниках игрока (нужно, чтобы дёргать звук только при смене).
   const sirenSoundRef = useRef(false);
+  // Когда в последний раз получили удар от конкретного игрока (защита от урона каждый кадр).
+  const remoteHitAtRef = useLazyRef<Map<string, number>>(() => new Map());
   const playerVehicleRef = useRef<VehicleInstance>({
     id: 'player_kamaz_primary',
     type: preferencesRef.current.vehicleType && VEHICLE_CONFIGS[preferencesRef.current.vehicleType as VehicleCategory]
@@ -1112,6 +1115,37 @@ export default function App() {
         sound.setSiren(sirenOn);
       }
 
+      // Interpolated: the network stream is 20Hz, the display is not.
+      const interpolatedRemotePlayers = multiplayerRef.current?.getInterpolatedPlayers() || [];
+
+      // Чужие машины твёрдые: не въезжаем в них сами, иначе сервер откатывает
+      // обоих на каждом тике и машина друга пульсирует. Делаем до отправки,
+      // чтобы в сеть ушла уже разведённая позиция.
+      if (isCar && v.health > 0) {
+        const playerId = multiplayerRef.current?.playerId ?? '';
+        interpolatedRemotePlayers.forEach((p) => {
+          if (!p.inVehicle || p.condition <= 0) return;
+          const contact = resolveRemoteContact(
+            { x: v.x, y: v.y, angle: v.angle, speed: v.speed, type: v.type },
+            { x: p.x, y: p.y, angle: p.angle, speed: p.speed, type: p.vehicleType },
+            playerId < p.id
+          );
+          if (!contact) return;
+          v.x += contact.pushX;
+          v.y += contact.pushY;
+          // Упираться в чужую машину газом нельзя: гасим скорость в её сторону.
+          if (contact.closing) v.speed *= Math.exp(-8 * delta);
+          const lastHit = remoteHitAtRef.current.get(p.id) ?? 0;
+          if (contact.damage > 0 && now - lastHit > 500) {
+            remoteHitAtRef.current.set(p.id, now);
+            v.health = Math.max(0, v.health - contact.damage);
+            v.speed *= 0.35;
+            physicsRef.current.emitSparks((v.x + p.x) / 2, (v.y + p.y) / 2, Math.min(18, contact.damage));
+            sound.playCrash(Math.min(1, contact.damage / 20));
+          }
+        });
+      }
+
       // 8. Multiplayer Telemetry Broadcast
       if (multiplayerRef.current && multiplayerRef.current.status === 'connected') {
         multiplayerRef.current.sendUpdate({
@@ -1142,8 +1176,6 @@ export default function App() {
       }
 
       // 9. Render Scene
-      // Interpolated: the network stream is 20Hz, the display is not.
-      const interpolatedRemotePlayers = multiplayerRef.current?.getInterpolatedPlayers() || [];
 
       // Spatialized horn/siren for remote players: volume falls off with
       // distance from the local player so a honk on the other side of the map

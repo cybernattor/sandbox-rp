@@ -348,6 +348,8 @@ export interface RemotePlayer {
   turnSignal: string;
   isHonking: boolean;
   isSiren: boolean;
+  /** Колёса скользят (занос, ручник, жёсткое торможение): рисуем следы шин. */
+  skidding?: boolean;
   speechText?: string;
   speechTime?: number;
   lastUpdate: number;

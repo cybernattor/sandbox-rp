@@ -436,6 +436,7 @@ export class MultiplayerClient {
     turnSignal: string;
     isHonking: boolean;
     isSiren: boolean;
+    skidding?: boolean;
     speechText?: string;
   }) {
     // Запоминаем, где игрок сейчас, даже пока сокет оборван: после реконнекта

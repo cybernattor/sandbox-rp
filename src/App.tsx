@@ -14,7 +14,7 @@ import {
 } from './types';
 import { CityMap } from './game/cityMap';
 import { constrainGroundToGradeStructures, constrainVehicleToGradeStructure, constrainWalkerToGradeStructure, updateGradeLevel } from './game/gradeSeparation';
-import { PhysicsEngine } from './game/physics';
+import { PhysicsEngine, wrapAngle } from './game/physics';
 import { TrafficAI } from './game/trafficAI';
 import { MissionManager } from './game/missions';
 import type { PixiGameRenderer } from './game/pixiRenderer';
@@ -146,6 +146,8 @@ export default function App() {
   const [webglUnavailable, setWebglUnavailable] = useState(false);
 
   // Player State
+  // Играет ли сейчас сирена в наушниках игрока (нужно, чтобы дёргать звук только при смене).
+  const sirenSoundRef = useRef(false);
   const playerVehicleRef = useRef<VehicleInstance>({
     id: 'player_kamaz_primary',
     type: preferencesRef.current.vehicleType && VEHICLE_CONFIGS[preferencesRef.current.vehicleType as VehicleCategory]
@@ -408,12 +410,15 @@ export default function App() {
       },
       onAuthoritativeState: (state) => {
         // The server only sends our own state back when it has resolved a
-        // multiplayer collision. Apply a meaningful correction, while
-        // ignoring the normal sub-pixel rounding in 20 Hz snapshots.
+        // multiplayer collision (flagged authoritativeCorrection), so there is
+        // no rounding noise to filter. The old 8-unit dead zone swallowed the
+        // usual half-overlap push: the server moved the car, the client kept
+        // sending its own position, the server pushed again, and both players
+        // watched each other's car twitch.
         const vehicle = playerVehicleRef.current;
         const dx = (state.x ?? vehicle.x) - vehicle.x;
         const dy = (state.y ?? vehicle.y) - vehicle.y;
-        if (Math.hypot(dx, dy) > 8 || state.condition !== undefined && state.condition !== vehicle.health) {
+        if (Math.hypot(dx, dy) > 0.5 || state.condition !== undefined && state.condition !== vehicle.health) {
           vehicle.x = state.x ?? vehicle.x;
           vehicle.y = state.y ?? vehicle.y;
           vehicle.angle = state.angle ?? vehicle.angle;
@@ -610,7 +615,6 @@ export default function App() {
         const v = playerVehicleRef.current;
         if (inVehicleStateRef.current && (v.type === 'ambulance' || v.type === 'police')) {
           v.isSiren = !v.isSiren;
-          sound.setSiren(v.isSiren);
         } else if (MODE_RULES[gameModeRef.current].economy) {
           setShowMissions((prev) => !prev);
         } else {
@@ -1099,12 +1103,22 @@ export default function App() {
         setStreetName(currentStreet);
       }
 
+      // Сирена звучит, только пока игрок сидит в экстренной машине с включённой
+      // сиреной. Звук привязан к состоянию, а не к нажатию J: смена машины в
+      // гараже, пересадка и выход из машины раньше оставляли её играть вечно.
+      const sirenOn = isCar && v.isSiren && (v.type === 'ambulance' || v.type === 'police');
+      if (sirenSoundRef.current !== sirenOn) {
+        sirenSoundRef.current = sirenOn;
+        sound.setSiren(sirenOn);
+      }
+
       // 8. Multiplayer Telemetry Broadcast
       if (multiplayerRef.current && multiplayerRef.current.status === 'connected') {
         multiplayerRef.current.sendUpdate({
           x: isCar ? v.x : char.x,
           y: isCar ? v.y : char.y,
-          angle: isCar ? v.angle : char.angle,
+          // Физика копит угол без границ; сеть получает его свёрнутым в ±π.
+          angle: wrapAngle(isCar ? v.angle : char.angle),
           speed: isCar ? v.speed : char.speed,
           steering: v.steeringAngle,
           inVehicle: isCar,
@@ -1114,7 +1128,8 @@ export default function App() {
           headlights: v.headlights,
           turnSignal: v.turnSignal,
           isHonking: v.isHonking,
-          isSiren: v.isSiren,
+          isSiren: sirenOn,
+          skidding: isCar && physicsRef.current.playerSkid > 0,
         });
       }
 
@@ -1142,6 +1157,13 @@ export default function App() {
 
         const sirenVolume = distanceVolume(dist, REMOTE_SIREN_MAX_DIST, REMOTE_SIREN_BASE_VOLUME);
         sound.updateRemoteSiren(p.id, p.isSiren && p.inVehicle, sirenVolume);
+
+        // Следы шин друга: клиент рисует их сам по флагу скольжения.
+        if (p.skidding && p.inVehicle && Math.abs(p.speed) > 1) {
+          physicsRef.current.emitRemoteSkid(p, p.id);
+        } else {
+          physicsRef.current.endRemoteSkid(p.id);
+        }
       });
 
       if (rendererRef.current) {

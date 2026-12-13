@@ -64,6 +64,15 @@ const clampNumber = (value: unknown, min: number, max: number, fallback: number)
   return Math.min(max, Math.max(min, value));
 };
 
+const normalizeAngle = (value: unknown, fallback: number) => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  const turn = Math.PI * 2;
+  let angle = value % turn;
+  if (angle > Math.PI) angle -= turn;
+  if (angle <= -Math.PI) angle += turn;
+  return angle;
+};
+
 const clampText = (value: unknown, maxLength: number) =>
   typeof value === 'string' ? value.slice(0, maxLength) : '';
 
@@ -109,6 +118,7 @@ interface PlayerState {
   turnSignal: string; // 'none', 'left', 'right', 'hazard'
   isHonking: boolean;
   isSiren: boolean;
+  skidding: boolean;
   speechText?: string;
   speechTime?: number;
   lastUpdate: number;
@@ -239,7 +249,10 @@ function resolveMultiplayerVehicleCollisions(room: RoomData, now: number) {
       const safeDistance = distance > 0.001 ? distance : minimumDistance;
       const nx = distance > 0.001 ? dx / safeDistance : (first.id < second.id ? 1 : -1);
       const ny = distance > 0.001 ? dy / safeDistance : 0;
-      const overlap = minimumDistance - distance;
+      // Запас в пару единиц: координаты в снапшоте округляются до целых, и без
+      // него машины оставались на полпикселя внутри границы. Сервер расталкивал
+      // их на каждом тике, и обе машины дёргались.
+      const overlap = minimumDistance - distance + 2;
       first.x = clampNumber(first.x - nx * overlap * 0.5, 0, WORLD_SIZE, first.x);
       first.y = clampNumber(first.y - ny * overlap * 0.5, 0, WORLD_SIZE, first.y);
       second.x = clampNumber(second.x + nx * overlap * 0.5, 0, WORLD_SIZE, second.x);
@@ -425,6 +438,7 @@ async function startServer() {
               turnSignal: 'none',
               isHonking: false,
               isSiren: false,
+              skidding: false,
               lastUpdate: Date.now(),
             };
 
@@ -480,7 +494,10 @@ async function startServer() {
             const safePosition = clampPlayerMovement(player, requestedX, requestedY, now);
             player.x = safePosition.x;
             player.y = safePosition.y;
-            player.angle = clampNumber(msg.angle, -Math.PI * 2, Math.PI * 2, player.angle);
+            // Угол в физике клиента копится без границ (несколько оборотов в
+            // заносе). Раньше его обрезало до ±2π, и машина у остальных
+            // застывала боком. Теперь сворачиваем в (-π, π].
+            player.angle = normalizeAngle(msg.angle, player.angle);
             player.speed = clampNumber(msg.speed, -200, 200, player.speed);
             player.steering = clampNumber(msg.steering, -Math.PI, Math.PI, player.steering);
             player.condition = clampNumber(msg.condition, 0, 100, player.condition);
@@ -488,6 +505,7 @@ async function startServer() {
             player.inVehicle = msg.inVehicle !== false;
             player.isHonking = msg.isHonking === true;
             player.isSiren = msg.isSiren === true;
+            player.skidding = msg.skidding === true;
             player.turnSignal = TURN_SIGNALS.has(msg.turnSignal) ? msg.turnSignal : 'none';
             player.lastUpdate = now;
             player.lastPositionUpdate = now;
@@ -646,6 +664,7 @@ async function startServer() {
           turnSignal: player.turnSignal,
           isHonking: player.isHonking,
           isSiren: player.isSiren,
+          skidding: player.skidding,
           authoritativeCorrection: room.correctedPlayers.has(player.id),
         });
       }

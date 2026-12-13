@@ -124,6 +124,15 @@ function respondToWall(vehicle: VehicleInstance, contact: { x: number; y: number
   vehicle.speed *= 1 - WALL_SCRAPE_LOSS * Math.abs(turn);
 }
 
+/** Угол в (-π, π]: физика копит его без границ, а сети нужен компактный. */
+export const wrapAngle = (angle: number) => {
+  const turn = Math.PI * 2;
+  let wrapped = angle % turn;
+  if (wrapped > Math.PI) wrapped -= turn;
+  if (wrapped <= -Math.PI) wrapped += turn;
+  return wrapped;
+};
+
 export class PhysicsEngine {
   /** Получатель событий звука (удары, поломки) с координатами; null — без звука. */
   public onSound: SoundEventSink | null = null;
@@ -139,6 +148,7 @@ export class PhysicsEngine {
   public particles: Particle[] = [];
 
   private maxSkidMarks = 500;
+  private lastSkid = new Map<string, SkidMark>();
   private maxParticles = 800;
   private lastImpactTime: Map<string, number> = new Map();
   private buildingIndex = new SpatialHash<Building>(256);
@@ -352,7 +362,7 @@ export class PhysicsEngine {
   }
 
   // Generate dual tire skid marks behind vehicle
-  private generateSkidMarks(vehicle: VehicleInstance, width: number, length: number) {
+  private generateSkidMarks(vehicle: VehicleInstance, width: number, length: number, trackKey = 'player') {
     const rearOffsetX = -Math.cos(vehicle.angle) * (length * 0.38);
     const rearOffsetY = -Math.sin(vehicle.angle) * (length * 0.38);
     const halfWidth = width * 0.42;
@@ -368,7 +378,10 @@ export class PhysicsEngine {
       this.skidMarks.splice(0, 2);
     }
 
-    const prevLeft = this.skidMarks[this.skidMarks.length - 2];
+    // Продолжаем след каждой машины со своей последней точки: в общем массиве
+    // метки игрока и удалённых игроков перемежаются, и «предыдущая метка»
+    // оказывалась чужой, из-за чего следы превращались в точки.
+    const prevLeft = this.lastSkid.get(trackKey);
     if (prevLeft && Math.hypot(leftWheelX - prevLeft.x2, leftWheelY - prevLeft.y2) < 40) {
       this.skidMarks.push({
         x1: prevLeft.x2,
@@ -404,6 +417,18 @@ export class PhysicsEngine {
         width: 3.8,
       });
     }
+    this.lastSkid.set(trackKey, this.skidMarks[this.skidMarks.length - 2]);
+  }
+
+  /** След шин чужой машины из мультиплеера: игрок видит дрифт друга. */
+  public emitRemoteSkid(pose: { type: string; x: number; y: number; angle: number }, playerId: string) {
+    const config = VEHICLE_CONFIGS[pose.type] || VEHICLE_CONFIGS.sedan;
+    this.generateSkidMarks(pose as VehicleInstance, config.width, config.length, playerId);
+  }
+
+  /** Машина перестала скользить: следующий след начнётся заново, без линии через паузу. */
+  public endRemoteSkid(playerId: string) {
+    this.lastSkid.delete(playerId);
   }
 
   // Update Human Character on foot

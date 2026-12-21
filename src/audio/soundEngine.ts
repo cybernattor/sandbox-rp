@@ -2,7 +2,7 @@
 // там, где записи нет или она ещё не загрузилась. Чистая логика — в soundMath.ts.
 import {
   DEFAULT_SOUND_MIX, REVERSE_BEEP_LENGTH, SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, ambienceGain,
-  crashSample, engineSampleParams, makeLoopAfterHead, makeSeamlessLoop, scheduleReverseBeeps,
+  crashSample, engineLoadMix, engineSampleParams, makeLoopAfterHead, makeSeamlessLoop, scheduleReverseBeeps,
 } from './soundMath';
 import { SOUND_SAMPLES, SampleAsset, SampleName } from './soundAssets';
 import type { SoundEvent } from './soundEvents';
@@ -51,6 +51,10 @@ class SoundEngine {
   private engineSampleGain: GainNode | null = null;
   private engineSampleName: SampleName | null = null;
   private engineSampleFilter: BiquadFilterNode | null = null;
+  /** Слой под нагрузкой (пока только дизель) и громкости обоих слоёв перед общим фильтром. */
+  private engineLoadSample: AudioBufferSourceNode | null = null;
+  private engineIdleMix: GainNode | null = null;
+  private engineLoadMixGain: GainNode | null = null;
   private audioSamples = new Map<SampleName, AudioBuffer>();
   /** Начало петли в буферах с сохранённой атакой (гудок); у остальных петля — весь буфер. */
   private loopStarts = new WeakMap<AudioBuffer, number>();
@@ -255,15 +259,35 @@ class SoundEngine {
         this.engineSampleFilter = this.ctx.createBiquadFilter();
         this.engineSampleFilter.type = 'lowpass';
         this.engineSampleFilter.frequency.setValueAtTime(1300, now);
-        this.engineSample.connect(this.engineSampleFilter);
+        this.engineIdleMix = this.ctx.createGain();
+        this.engineSample.connect(this.engineIdleMix);
+        this.engineIdleMix.connect(this.engineSampleFilter);
         this.engineSampleFilter.connect(this.engineSampleGain);
         this.engineSampleGain.connect(this.bus('engine'));
         this.engineSample.start(now);
         this.engineSampleName = sampleName;
       }
+      // Запись под нагрузкой могла загрузиться позже холостой: добавляется, когда готова.
+      const loadBuffer = engine === 'diesel' ? this.audioSamples.get('truck-diesel-load') : undefined;
+      if (loadBuffer && !this.engineLoadSample && this.engineSampleFilter) {
+        this.engineLoadSample = this.ctx.createBufferSource();
+        this.engineLoadSample.buffer = loadBuffer;
+        this.engineLoadSample.loop = true;
+        this.engineLoadMixGain = this.ctx.createGain();
+        this.engineLoadMixGain.gain.setValueAtTime(0, now);
+        this.engineLoadSample.connect(this.engineLoadMixGain);
+        this.engineLoadMixGain.connect(this.engineSampleFilter);
+        this.engineLoadSample.start(now);
+      }
       const { rate, gain, cutoff } = engineSampleParams(engine, drive.rpmFraction, drive.load, drive.shifting);
       // Тон реагирует быстро, иначе провал оборотов на переключении сглаживается в ноль.
       this.engineSample.playbackRate.setTargetAtTime(rate, now, 0.1);
+      if (this.engineLoadSample) {
+        const mix = engineLoadMix(drive.load);
+        this.engineLoadSample.playbackRate.setTargetAtTime(rate, now, 0.1);
+        this.engineIdleMix?.gain.setTargetAtTime(mix.idle, now, 0.12);
+        this.engineLoadMixGain?.gain.setTargetAtTime(mix.load, now, 0.12);
+      }
       this.engineSampleGain?.gain.setTargetAtTime(gain, now, 0.08);
       this.engineSampleFilter?.frequency.setTargetAtTime(cutoff, now, 0.12);
       return;
@@ -310,7 +334,11 @@ class SoundEngine {
   private fadeOutEngineSample(now: number) {
     this.engineSampleGain?.gain.setTargetAtTime(0, now, 0.08);
     const oldSample = this.engineSample;
-    setTimeout(() => { try { oldSample?.stop(); } catch (_) {} }, 400);
+    const oldLoad = this.engineLoadSample;
+    setTimeout(() => { try { oldSample?.stop(); oldLoad?.stop(); } catch (_) {} }, 400);
+    this.engineLoadSample = null;
+    this.engineIdleMix = null;
+    this.engineLoadMixGain = null;
     this.engineSample = null;
     this.engineSampleGain = null;
     this.engineSampleFilter = null;
@@ -877,6 +905,8 @@ class SoundEngine {
   // Turn signal click-clack
   public playBlinkerClick() {
     if (!this.initialized || this.isMuted || !this.ctx || !this.masterGain) return;
+    // Пока запись не загрузилась, щёлкает прежний синтез.
+    if (this.playSample('blinker-click', 0.15)) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();

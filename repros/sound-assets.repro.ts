@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SOUND_CREDITS_URL, SOUND_SAMPLES } from '../src/audio/soundAssets';
 import type { SampleAsset } from '../src/audio/soundAssets';
-import { ENGINE_IDLE_RATE, ENGINE_MAX_RATE, engineSampleParams, makeLoopAfterHead } from '../src/audio/soundMath';
+import { ENGINE_IDLE_RATE, ENGINE_MAX_RATE, engineLoadMix, engineSampleParams, makeLoopAfterHead } from '../src/audio/soundMath';
 
 const fail = (message: string): never => { throw new Error(message); };
 const audioDir = join(dirname(fileURLToPath(import.meta.url)), '../public/audio');
@@ -73,6 +73,16 @@ for (const [, file] of sources.matchAll(/^\| `([^`]+)`/gm)) {
     if (!(shift < full && shift >= full * 0.7)) fail(`${kind}: на переключении звук глохнет или не проседает вовсе`);
   }
   if (!(engineSampleParams('petrol', 0.8, 1).rate > ENGINE_IDLE_RATE.petrol + 0.3)) fail('легковушка на высоких оборотах почти не раскручивается');
+}
+
+/** Переход «холостой — нагрузка»: на краях одна запись, в середине мощность не проседает. */
+{
+  if (engineLoadMix(0).idle !== 1 || engineLoadMix(0).load !== 0) fail('без газа слышна запись под нагрузкой');
+  if (engineLoadMix(1).load !== 1 || engineLoadMix(1).idle > 1e-9) fail('на полном газу слышна холостая запись');
+  for (let load = 0; load <= 1.0001; load += 0.1) {
+    const mix = engineLoadMix(load);
+    if (Math.abs(mix.idle ** 2 + mix.load ** 2 - 1) > 1e-9) fail(`на газу ${load.toFixed(1)} мощность перехода не 1`);
+  }
 }
 
 /** Только MP3: Ogg не играет Safari на iPhone старше iOS 17. */

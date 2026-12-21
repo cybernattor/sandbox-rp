@@ -168,6 +168,15 @@ export function engineSampleParams(kind: Exclude<EngineSoundKind, 'synth'>, rpmF
   };
 }
 
+/**
+ * Доли холостой записи и записи под нагрузкой по газу 0..1. Переход равномощный:
+ * сумма квадратов всегда 1, поэтому на середине педали мотор не проваливается.
+ */
+export function engineLoadMix(load: number) {
+  const angle = Math.min(1, Math.max(0, load)) * (Math.PI / 2);
+  return { idle: Math.cos(angle), load: Math.sin(angle) };
+}
+
 /** Удар от этой силы (0..1) — запись аварии, слабее — короткий удар кузова. */
 export const HEAVY_CRASH_FORCE = 0.5;
 

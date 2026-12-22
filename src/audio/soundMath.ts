@@ -233,3 +233,83 @@ export function scheduleReverseBeeps(nextAt: number | null, now: number, active:
   }
   return { starts, nextAt: next };
 }
+
+/**
+ * Сирена (22.12.2026, подобрана владельцем на странице прослушивания, «не идеал»).
+ * Пила и квадрат на октаву выше качаются по экспоненте между lo и hi (ухо слышит
+ * октавы), подъём медленнее спада, поверх лёгкое дрожание, «рупор» и эхо улицы.
+ */
+export const SIREN = {
+  lo: 450,
+  hi: 1000,
+  rate: 0.38,
+  rise: 0.62,
+  hardness: 0.6,
+  horn: 0.5,
+  jitter: 0.3,
+  room: 0.3,
+  /** Выход голоса: по RMS вровень с прежней пилой (0,18, около −21 дБ; сверено офлайн-рендером) */
+  level: 0.12,
+  /** Прежняя громкость пилы; множитель удалённых сирен = level / legacyLevel. */
+  legacyLevel: 0.18,
+} as const;
+
+/** Таблица для WaveShaper: вход −1..1 (качание) → частота lo..hi по экспоненте. */
+export function sirenPitchCurve(lo: number, hi: number, points = 2048): Float32Array {
+  const curve = new Float32Array(points);
+  const a = Math.log(lo);
+  const b = Math.log(hi);
+  for (let i = 0; i < points; i++) curve[i] = Math.exp(a + (b - a) * (i / (points - 1)));
+  return curve;
+}
+
+/**
+ * Коэффициенты Фурье асимметричного треугольника (период 1): подъём от −1 до 1 за
+ * долю `rise`, спад за остальное. Для createPeriodicWave (коэффициент 0 не нужен).
+ */
+export function asymmetricTriangleWave(rise: number, harmonics = 48) {
+  const r = Math.min(0.95, Math.max(0.05, rise));
+  const samples = 1024;
+  const real = new Float32Array(harmonics + 1);
+  const imag = new Float32Array(harmonics + 1);
+  const wave = new Float32Array(samples);
+  for (let n = 0; n < samples; n++) {
+    const t = n / samples;
+    wave[n] = t < r ? -1 + 2 * (t / r) : 1 - 2 * ((t - r) / (1 - r));
+  }
+  for (let k = 1; k <= harmonics; k++) {
+    let a = 0;
+    let b = 0;
+    for (let n = 0; n < samples; n++) {
+      const w = 2 * Math.PI * k * n / samples;
+      a += wave[n] * Math.cos(w);
+      b += wave[n] * Math.sin(w);
+    }
+    real[k] = 2 * a / samples;
+    imag[k] = 2 * b / samples;
+  }
+  return { real, imag };
+}
+
+/** Вторая гармоника писка заднего хода: на динамике телефона его слышно лучше чистого синуса. */
+export const REVERSE_BEEP_HARMONIC = 0.25;
+
+/**
+ * Металлический звон лёгкого удара (модальный синтез, 22.12.2026): чем сильнее
+ * удар, тем ниже тон, длиннее звон и больше громкость. Накладывается на запись
+ * «кланка»; тяжёлые аварии остаются записью.
+ */
+export function metalRingParams(force: number) {
+  const f = Math.min(1, Math.max(0, force));
+  return {
+    baseHz: 420 - 160 * f,
+    ringSeconds: 0.25 + 0.4 * f,
+    strength: 0.25 + 0.5 * f,
+    dullness: 0.4,
+  };
+}
+
+/** Частоты мод звонкой жести относительно основного тона (негармонические). */
+export const METAL_RING_RATIOS = [1, 2.76, 5.4, 8.93, 13.34, 18.64, 25.1] as const;
+/** Множитель громкости звона к записи кланка. */
+export const METAL_RING_GAIN = 0.5;

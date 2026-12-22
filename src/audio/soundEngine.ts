@@ -1,14 +1,17 @@
 // Звук игры на Web Audio API: записи из public/audio (см. SOURCES.md) и синтез
 // там, где записи нет или она ещё не загрузилась. Чистая логика — в soundMath.ts.
 import {
-  DEFAULT_SOUND_MIX, REVERSE_BEEP_LENGTH, SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, ambienceGain,
-  crashSample, engineLoadMix, engineSampleParams, makeLoopAfterHead, makeSeamlessLoop, scheduleReverseBeeps,
+  DEFAULT_SOUND_MIX, HEAVY_CRASH_FORCE, METAL_RING_GAIN, METAL_RING_RATIOS, REVERSE_BEEP_HARMONIC, REVERSE_BEEP_LENGTH, SIREN,
+  SOUND_BUSES, SoundBus, SoundMix, VoiceLimiter, ambienceGain, asymmetricTriangleWave, crashSample, engineLoadMix,
+  engineSampleParams, makeLoopAfterHead, makeSeamlessLoop, metalRingParams, scheduleReverseBeeps, sirenPitchCurve,
 } from './soundMath';
 import { SOUND_SAMPLES, SampleAsset, SampleName } from './soundAssets';
 import type { SoundEvent } from './soundEvents';
 import type { VehicleSoundProfile } from '../types';
 
 type EngineSound = VehicleSoundProfile['engine'];
+/** Один голос сирены: gain — громкость, stop плавно гасит и разбирает узлы. */
+interface SirenVoice { gain: GainNode; stop: () => void }
 /** Состояние мотора из `drivetrain.ts`: доля оборотов, нагрузка, идёт ли переключение. */
 export interface EngineDrive { rpmFraction: number; load: number; shifting: boolean }
 
@@ -59,9 +62,11 @@ class SoundEngine {
   /** Начало петли в буферах с сохранённой атакой (гудок); у остальных петля — весь буфер. */
   private loopStarts = new WeakMap<AudioBuffer, number>();
   
-  private sirenOsc: OscillatorNode | null = null;
-  private sirenGain: GainNode | null = null;
-  private sirenLfo: OscillatorNode | null = null;
+  private sirenVoice: SirenVoice | null = null;
+  private sirenWave: PeriodicWave | null = null;
+  private sirenCurve: Float32Array | null = null;
+  /** Общее эхо улицы для всех сирен: один конвольвер, а не по одному на голос. */
+  private sirenReverb: ConvolverNode | null = null;
   
   private hornOsc1: OscillatorNode | null = null;
   private hornOsc2: OscillatorNode | null = null;
@@ -82,7 +87,7 @@ class SoundEngine {
   // remote players can honk or run their siren at once, each at its own
   // distance-based volume.
   private remoteHorns: Map<string, { gain: GainNode; stop: () => void }> = new Map();
-  private remoteSirens: Map<string, { osc: OscillatorNode; lfo: OscillatorNode; gain: GainNode }> = new Map();
+  private remoteSirens: Map<string, SirenVoice> = new Map();
 
   private initialized: boolean = false;
 
@@ -393,15 +398,25 @@ class SoundEngine {
       const gain = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(1120, start);
+      // Вторая гармоника: на динамике телефона писк слышнее, чем чистый синус.
+      const harmonic = this.ctx.createOscillator();
+      const harmonicGain = this.ctx.createGain();
+      harmonic.type = 'sine';
+      harmonic.frequency.setValueAtTime(2240, start);
+      harmonicGain.gain.setValueAtTime(REVERSE_BEEP_HARMONIC, start);
       // Короткие склоны: прямоугольный обрыв синуса щёлкает.
       gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(0.045, start + 0.012);
-      gain.gain.setValueAtTime(0.045, start + REVERSE_BEEP_LENGTH - 0.02);
+      gain.gain.linearRampToValueAtTime(0.04, start + 0.012);
+      gain.gain.setValueAtTime(0.04, start + REVERSE_BEEP_LENGTH - 0.02);
       gain.gain.linearRampToValueAtTime(0, start + REVERSE_BEEP_LENGTH);
       osc.connect(gain);
+      harmonic.connect(harmonicGain);
+      harmonicGain.connect(gain);
       gain.connect(this.bus('effects'));
       osc.start(start);
+      harmonic.start(start);
       osc.stop(start + REVERSE_BEEP_LENGTH + 0.02);
+      harmonic.stop(start + REVERSE_BEEP_LENGTH + 0.02);
     }
   }
 
@@ -590,51 +605,18 @@ class SoundEngine {
 
     if (!active || this.isMuted || volume <= 0.001) {
       if (existing) {
-        rampTo(existing.gain.gain, 0, now, 0.1);
-        setTimeout(() => {
-          try {
-            existing.osc.stop();
-            existing.lfo.stop();
-          } catch (_) {
-            // ignore
-          }
-        }, 120);
+        existing.stop();
         this.remoteSirens.delete(id);
       }
       return;
     }
 
+    // Громкость удалённой сирены считается от прежней пилы (0,18), новый голос тише по выходу.
+    const level = volume * (SIREN.level / SIREN.legacyLevel);
     if (!existing) {
-      const osc = this.ctx.createOscillator();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(650, now);
-
-      const lfo = this.ctx.createOscillator();
-      lfo.type = 'triangle';
-      lfo.frequency.setValueAtTime(0.8, now);
-
-      const lfoGain = this.ctx.createGain();
-      lfoGain.gain.setValueAtTime(300, now);
-      lfo.connect(lfoGain);
-      lfoGain.connect(osc.frequency);
-
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(volume, now);
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1400, now);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.bus('effects'));
-
-      osc.start(now);
-      lfo.start(now);
-
-      this.remoteSirens.set(id, { osc, lfo, gain });
+      this.remoteSirens.set(id, this.createSirenVoice(level));
     } else {
-      existing.gain.gain.setTargetAtTime(volume, now, 0.1);
+      existing.gain.gain.setTargetAtTime(level, now, 0.1);
     }
   }
 
@@ -656,51 +638,153 @@ class SoundEngine {
   public setSiren(active: boolean) {
     if (!this.initialized || !this.ctx || !this.masterGain) return;
     if (this.isMuted || !active) {
-      if (this.sirenGain) {
-        rampTo(this.sirenGain.gain, 0, this.ctx.currentTime, 0.1);
-        setTimeout(() => {
-          try {
-            this.sirenOsc?.stop();
-            this.sirenLfo?.stop();
-          } catch (_) {}
-          this.sirenOsc = null;
-          this.sirenLfo = null;
-          this.sirenGain = null;
-        }, 120);
-      }
+      this.sirenVoice?.stop();
+      this.sirenVoice = null;
       return;
     }
+    if (!this.sirenVoice) this.sirenVoice = this.createSirenVoice(SIREN.level);
+  }
 
-    if (!this.sirenOsc) {
-      const now = this.ctx.currentTime;
-      this.sirenOsc = this.ctx.createOscillator();
-      this.sirenOsc.type = 'sawtooth';
-      this.sirenOsc.frequency.setValueAtTime(650, now);
-
-      this.sirenLfo = this.ctx.createOscillator();
-      this.sirenLfo.type = 'triangle';
-      this.sirenLfo.frequency.setValueAtTime(0.8, now); // 0.8 Hz modulation
-
-      const lfoGain = this.ctx.createGain();
-      lfoGain.gain.setValueAtTime(300, now);
-
-      this.sirenLfo.connect(lfoGain);
-      lfoGain.connect(this.sirenOsc.frequency);
-
-      this.sirenGain = this.ctx.createGain();
-      this.sirenGain.gain.setValueAtTime(0.18, now);
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1400, now);
-
-      this.sirenOsc.connect(filter);
-      filter.connect(this.sirenGain);
-      this.sirenGain.connect(this.bus('effects'));
-
-      this.sirenOsc.start(now);
-      this.sirenLfo.start(now);
+  /**
+   * Голос сирены (22.12.2026): пила и квадрат на октаву выше качаются по экспоненте
+   * между SIREN.lo и SIREN.hi, подъём медленнее спада; два медленных «дрожания»,
+   * срез низа и резонансы «рупора», лёгкая «жесть» (короткая линия задержки) и общее
+   * эхо улицы. Подобрано на странице прослушивания, числа — в `SIREN` (soundMath.ts).
+   */
+  private createSirenVoice(volume: number): SirenVoice {
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    if (!this.sirenWave) {
+      const { real, imag } = asymmetricTriangleWave(SIREN.rise);
+      this.sirenWave = ctx.createPeriodicWave(real, imag);
+      this.sirenCurve = sirenPitchCurve(SIREN.lo, SIREN.hi);
     }
+    const lfo = ctx.createOscillator();
+    lfo.setPeriodicWave(this.sirenWave);
+    lfo.frequency.setValueAtTime(SIREN.rate, now);
+    const mapper = ctx.createWaveShaper();
+    mapper.curve = this.sirenCurve;
+
+    const saw = ctx.createOscillator();
+    saw.type = 'sawtooth';
+    saw.frequency.setValueAtTime(0, now);
+    const square = ctx.createOscillator();
+    square.type = 'square';
+    square.frequency.setValueAtTime(0, now);
+    const octave = ctx.createGain();
+    octave.gain.setValueAtTime(2, now);
+    lfo.connect(mapper);
+    mapper.connect(saw.frequency);
+    mapper.connect(octave);
+    octave.connect(square.frequency);
+
+    // Дрожание: два медленных синуса несоизмеримой частоты; сирена не бьёт ровно в одну точку.
+    const drift: OscillatorNode[] = [];
+    for (const [rate, depth] of [[0.73, 2.2], [1.91, 1.2]] as const) {
+      const osc = ctx.createOscillator();
+      osc.frequency.setValueAtTime(rate, now);
+      const amount = ctx.createGain();
+      amount.gain.setValueAtTime(depth * SIREN.jitter * 3, now);
+      const amountOctave = ctx.createGain();
+      amountOctave.gain.setValueAtTime(2, now);
+      osc.connect(amount);
+      amount.connect(saw.frequency);
+      amount.connect(amountOctave);
+      amountOctave.connect(square.frequency);
+      drift.push(osc);
+    }
+
+    const sawGain = ctx.createGain();
+    sawGain.gain.setValueAtTime(0.55 - 0.1 * SIREN.hardness, now);
+    const squareGain = ctx.createGain();
+    squareGain.gain.setValueAtTime(0.05 + 0.5 * SIREN.hardness, now);
+    const sum = ctx.createGain();
+    saw.connect(sawGain);
+    square.connect(squareGain);
+    sawGain.connect(sum);
+    squareGain.connect(sum);
+
+    const clip = ctx.createWaveShaper();
+    const curve = new Float32Array(2048);
+    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh((i / (curve.length - 1) * 2 - 1) * 1.8);
+    clip.curve = curve;
+    const highpass = ctx.createBiquadFilter();
+    highpass.type = 'highpass';
+    highpass.frequency.setValueAtTime(380, now);
+    highpass.Q.setValueAtTime(0.7, now);
+    const mid = ctx.createBiquadFilter();
+    mid.type = 'peaking';
+    mid.frequency.setValueAtTime(950, now);
+    mid.Q.setValueAtTime(1.4, now);
+    mid.gain.setValueAtTime(9 * SIREN.horn, now);
+    const high = ctx.createBiquadFilter();
+    high.type = 'peaking';
+    high.frequency.setValueAtTime(2400, now);
+    high.Q.setValueAtTime(2, now);
+    high.gain.setValueAtTime(7 * SIREN.horn, now);
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.setValueAtTime(4200, now);
+    lowpass.Q.setValueAtTime(0.7, now);
+    sum.connect(clip);
+    clip.connect(highpass);
+    highpass.connect(mid);
+    mid.connect(high);
+    high.connect(lowpass);
+
+    // «Жесть рупора»: короткая линия задержки с обратной связью добавляется к сухому звуку.
+    const delay = ctx.createDelay(0.05);
+    delay.delayTime.setValueAtTime(0.0011, now);
+    const feedback = ctx.createGain();
+    feedback.gain.setValueAtTime(0.15 + 0.35 * SIREN.horn, now);
+    const tin = ctx.createGain();
+    tin.gain.setValueAtTime(0.5 * SIREN.horn, now);
+    lowpass.connect(delay);
+    delay.connect(feedback);
+    feedback.connect(delay);
+    delay.connect(tin);
+
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(volume, now);
+    lowpass.connect(out);
+    tin.connect(out);
+    out.connect(this.bus('effects'));
+    out.connect(this.getSirenReverb());
+
+    const sources: OscillatorNode[] = [lfo, saw, square, ...drift];
+    sources.forEach((osc) => osc.start(now));
+    return {
+      gain: out,
+      stop: () => {
+        rampTo(out.gain, 0, ctx.currentTime, 0.1);
+        setTimeout(() => {
+          for (const osc of sources) {
+            try { osc.stop(); } catch (_) { /* уже остановлен */ }
+          }
+          out.disconnect();
+        }, 150);
+      },
+    };
+  }
+
+  /** Эхо улицы для сирен: шум с затуханием около 0,22 с, смешивается в шину эффектов. */
+  private getSirenReverb(): ConvolverNode {
+    if (this.sirenReverb) return this.sirenReverb;
+    const ctx = this.ctx!;
+    const length = Math.floor(ctx.sampleRate * 0.9);
+    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let channel = 0; channel < 2; channel++) {
+      const data = impulse.getChannelData(channel);
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.22));
+    }
+    const convolver = ctx.createConvolver();
+    convolver.buffer = impulse;
+    const wet = ctx.createGain();
+    wet.gain.setValueAtTime(0.9 * SIREN.room, ctx.currentTime);
+    convolver.connect(wet);
+    wet.connect(this.bus('effects'));
+    this.sirenReverb = convolver;
+    return convolver;
   }
 
   // Tire Skid / Drift screech
@@ -775,6 +859,8 @@ class SoundEngine {
     const crash = crashSample(impactForce);
     const hasSample = this.audioSamples.has(crash.name);
     if (!this.crashLimiter.tryStart(now, hasSample ? crash.duration : 0.32)) return;
+    // Лёгкий удар: поверх кланка звенит жесть. Тяжёлая авария остаётся записью.
+    if (impactForce < HEAVY_CRASH_FORCE) this.playMetalRing(impactForce, volume);
 
     if (hasSample) {
       // Небольшой разброс тона: одинаковые удары подряд звучат не копией.
@@ -814,6 +900,37 @@ class SoundEngine {
     noiseGain.connect(this.bus('effects'));
     noise.start(now);
     noise.stop(now + 0.32);
+  }
+
+  /**
+   * Звон жести (модальный синтез): набор затухающих синусов на негармонических частотах.
+   * Чем выше мода, тем быстрее она гаснет; частоты слегка разнятся от удара к удару.
+   */
+  private playMetalRing(force: number, volume: number) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const ring = metalRingParams(force);
+    const out = this.ctx.createGain();
+    out.gain.setValueAtTime(volume * ring.strength * METAL_RING_GAIN, now);
+    const tone = this.ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.setValueAtTime(9000 - 7000 * ring.dullness, now);
+    out.connect(tone);
+    tone.connect(this.bus('effects'));
+    METAL_RING_RATIOS.forEach((ratio, i) => {
+      const osc = this.ctx!.createOscillator();
+      const mode = this.ctx!.createGain();
+      const decay = ring.ringSeconds / (1 + i * 0.9);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(ring.baseHz * ratio * (1 + (Math.random() - 0.5) * 0.02), now);
+      mode.gain.setValueAtTime(0, now);
+      mode.gain.linearRampToValueAtTime(0.6 / (1 + i * 0.55), now + 0.002);
+      mode.gain.setTargetAtTime(0, now + 0.004, decay / 3);
+      osc.connect(mode);
+      mode.connect(out);
+      osc.start(now);
+      osc.stop(now + ring.ringSeconds * 2 + 0.3);
+    });
   }
 
   // Wood / Fence / Crate destruction

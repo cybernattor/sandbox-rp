@@ -7,7 +7,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SOUND_CREDITS_URL, SOUND_SAMPLES } from '../src/audio/soundAssets';
 import type { SampleAsset } from '../src/audio/soundAssets';
-import { ENGINE_IDLE_RATE, ENGINE_MAX_RATE, engineLoadMix, engineSampleParams, makeLoopAfterHead } from '../src/audio/soundMath';
+import {
+  ENGINE_IDLE_RATE, ENGINE_MAX_RATE, METAL_RING_RATIOS, SIREN, asymmetricTriangleWave, engineLoadMix, engineSampleParams,
+  makeLoopAfterHead, metalRingParams, sirenPitchCurve,
+} from '../src/audio/soundMath';
 
 const fail = (message: string): never => { throw new Error(message); };
 const audioDir = join(dirname(fileURLToPath(import.meta.url)), '../public/audio');
@@ -82,6 +85,46 @@ for (const [, file] of sources.matchAll(/^\| `([^`]+)`/gm)) {
   for (let load = 0; load <= 1.0001; load += 0.1) {
     const mix = engineLoadMix(load);
     if (Math.abs(mix.idle ** 2 + mix.load ** 2 - 1) > 1e-9) fail(`на газу ${load.toFixed(1)} мощность перехода не 1`);
+  }
+}
+
+/** Сирена: качание по экспоненте точно между lo и hi, подъём медленнее спада. */
+{
+  const curve = sirenPitchCurve(SIREN.lo, SIREN.hi);
+  if (Math.abs(curve[0] - SIREN.lo) > 1e-3 || Math.abs(curve[curve.length - 1] - SIREN.hi) > 1e-3) fail('кривая сирены не упирается в lo и hi');
+  for (let i = 1; i < curve.length; i++) if (!(curve[i] > curve[i - 1])) fail('кривая сирены не монотонна');
+  const mid = curve[Math.floor((curve.length - 1) / 2)];
+  if (Math.abs(mid / Math.sqrt(SIREN.lo * SIREN.hi) - 1) > 0.005) fail(`середина сирены ${mid.toFixed(1)} не геометрическая`);
+  const { real, imag } = asymmetricTriangleWave(SIREN.rise);
+  const at = (t: number) => {
+    let v = 0;
+    for (let k = 1; k < real.length; k++) v += real[k] * Math.cos(2 * Math.PI * k * t) + imag[k] * Math.sin(2 * Math.PI * k * t);
+    return v;
+  };
+  let peakAt = 0;
+  let peak = -Infinity;
+  let low = Infinity;
+  for (let i = 0; i < 1000; i++) {
+    const v = at(i / 1000);
+    if (v > peak) { peak = v; peakAt = i / 1000; }
+    low = Math.min(low, v);
+  }
+  if (Math.abs(peakAt - SIREN.rise) > 0.03) fail(`пик качания сирены на ${peakAt}, а подъём ${SIREN.rise}`);
+  if (peak > 1.2 || peak < 0.9 || low < -1.2 || low > -0.9) fail(`размах качания сирены ${low.toFixed(2)}..${peak.toFixed(2)}`);
+  if (!(SIREN.rise > 0.5)) fail('подъём сирены не медленнее спада');
+}
+
+/** Металлический звон: сильнее удар — ниже, дольше и громче, значения в пределах. */
+{
+  const weak = metalRingParams(0);
+  const strong = metalRingParams(0.49);
+  if (!(strong.baseHz < weak.baseHz && strong.ringSeconds > weak.ringSeconds && strong.strength > weak.strength)) fail('звон не растёт с силой удара');
+  if (metalRingParams(-3).baseHz !== weak.baseHz || metalRingParams(9).baseHz !== metalRingParams(1).baseHz) fail('сила удара не ограничена');
+  if (!(strong.baseHz > 150 && strong.ringSeconds < 1)) fail('звон выходит за разумные пределы');
+  for (let i = 1; i < METAL_RING_RATIOS.length; i++) {
+    if (!(METAL_RING_RATIOS[i] > METAL_RING_RATIOS[i - 1])) fail('моды звона не по возрастанию');
+    // Жесть задают нижние моды: у них отклонение от целых кратных не меньше 4 %.
+    if (i <= 2 && Math.abs(METAL_RING_RATIOS[i] / Math.round(METAL_RING_RATIOS[i]) - 1) < 0.04) fail('нижняя мода звона слишком гармоническая, звучало бы нотой, а не жестью');
   }
 }
 
